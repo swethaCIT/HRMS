@@ -1,38 +1,39 @@
-# Render Blueprint for the HRMS API.
-#
-# Render runs a PERSISTENT Node process, which is what this app needs:
-#   • @nestjs/schedule cron jobs (calendar reminders, notification retries)
-#     fire every minute and require a live process — they do not work on
-#     serverless platforms.
-#   • TypeORM keeps a connection pool between requests instead of opening one
-#     per invocation.
-#   • The in-memory cache is actually shared across requests.
+# Render Blueprint for the HRMS API — FREE plan.
 #
 # Deploy: Render Dashboard → New → Blueprint → pick this repo.
 # Secrets are NOT in this file — set them in the dashboard (sync: false below).
+#
+# Two things the free plan changes, both handled here:
+#
+#   1. `preDeployCommand` is a paid feature, so migrations run as part of
+#      startCommand instead. TypeORM skips already-applied migrations, so this
+#      is safe on every restart — and restarts are frequent on free.
+#
+#   2. The service sleeps after ~15 minutes idle, and the in-process
+#      @Cron(EVERY_MINUTE) timers sleep with it — meeting reminders would stop.
+#      Point an external scheduler at POST /jobs/tick (see DEPLOYMENT.md); it
+#      wakes the service AND runs the jobs.
 
 services:
   - type: web
     name: hrms-api
     runtime: node
-    region: singapore # closest to the ap-northeast-1 Supabase pooler; change if yours differs
-    plan: starter # NOT free: the free plan sleeps after ~15 min idle and the
-                  # per-minute cron jobs would stop with it. See DEPLOYMENT.md.
+    region: singapore # closest to the ap-northeast-1 Supabase pooler
+    plan: free
     branch: main
 
-    # Build from the repo ROOT: npm workspaces hoists the only lockfile there.
+    # Build from the repo ROOT: npm workspaces hoists the only lockfile there,
+    # so `npm ci` inside apps/backend would fail.
     buildCommand: npm ci && npm run build --workspace=apps/backend
 
-    # Applies pending migrations before the new version takes traffic.
-    # Production runs synchronize:false, so this is the ONLY thing that creates
-    # or alters tables. Uses DIRECT_URL (session pooler) for DDL.
-    preDeployCommand: npm run migration:run --workspace=apps/backend
-
-    startCommand: node apps/backend/dist/main
+    # Migrations run here because preDeployCommand needs a paid plan. If a
+    # migration fails the process exits and the deploy is marked failed, which
+    # is what you want — better than booting against a half-migrated schema.
+    startCommand: npm run migration:run --workspace=apps/backend && node apps/backend/dist/main
 
     # Returns 503 when the database is reachable but the schema is missing, so a
-    # deploy that skipped migrations fails its health check instead of silently
-    # serving errors.
+    # deploy that skipped migrations fails its health check instead of quietly
+    # serving errors on every request.
     healthCheckPath: /api/v1/health
 
     envVars:
@@ -41,17 +42,22 @@ services:
       - key: NODE_VERSION
         value: '22'
 
-      # ── Set these in the Render dashboard (never commit them) ──
+      # ── Required. Set these in the Render dashboard; never commit them. ──
       - key: DATABASE_URL # Supabase TRANSACTION pooler, port 6543
         sync: false
-      - key: DIRECT_URL # Supabase SESSION pooler, port 5432 — used for migrations
+      - key: DIRECT_URL # Supabase SESSION pooler, port 5432 — migrations need this
+        sync: false
+      - key: JWT_SECRET # long random string; the API refuses to boot without it
         sync: false
       - key: DB_SCHEMA
         value: public # this project's tables live in `public`, not `hrms`
-      - key: JWT_SECRET # long random string; the API refuses to boot without it
-        sync: false
 
-      # Optional integrations — the app degrades cleanly when these are absent.
+      # Enables POST /jobs/tick for the external scheduler. Without it that
+      # endpoint stays disabled (503) rather than becoming publicly callable.
+      - key: CRON_SECRET
+        generateValue: true
+
+      # ── Optional. Each degrades cleanly when absent. ──
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY # secret key; required for document uploads
@@ -69,10 +75,10 @@ services:
       - key: MAIL_FROM
         sync: false
 
-      # Comma-separated allow-list. Leave unset only while testing — unset means
-      # every origin is permitted.
+      # Comma-separated allow-list. Unset means EVERY origin is permitted —
+      # set it before sharing the URL.
       - key: CORS_ORIGINS
         sync: false
 
-      # EXPOSE_DEV_OTP is deliberately absent: setting it in production would
-      # return password-reset codes in the HTTP response.
+      # EXPOSE_DEV_OTP is deliberately absent: in production it would return
+      # password-reset codes in the HTTP response.

@@ -17,6 +17,7 @@ import { HolidaysModule } from '../holidays/holidays.module';
     HolidaysModule,
   ],
   controllers: [TeamCalendarController],
+  exports: [CalendarReminderService],
   providers: [TeamCalendarService, CalendarReminderService],
 })
 export class TeamCalendarModule {}

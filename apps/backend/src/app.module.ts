@@ -27,6 +27,7 @@ import { ProjectsModule } from './projects/projects.module';
 import { TeamCalendarModule } from './team-calendar/team-calendar.module';
 import { AccessControlModule } from './common/access/access-control.module';
 import { AuditModule } from './audit/audit.module';
+import { JobsModule } from './jobs/jobs.module';
 import { AuditInterceptor } from './audit/audit.interceptor';
 import { HealthController } from './health/health.controller';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
@@ -78,6 +79,7 @@ import { buildCacheOptions } from './config/redis.config';
     RegularizationsModule,
     ProjectsModule,
     TeamCalendarModule,
+    JobsModule,
   ],
   controllers: [HealthController],
   providers: [

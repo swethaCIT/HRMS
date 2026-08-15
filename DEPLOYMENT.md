@@ -80,11 +80,51 @@ If a migration fails, the deploy stops and the old version keeps serving — whi
 want. And if one is ever skipped, `/api/v1/health` returns **503**, so the health check fails
 rather than the app quietly erroring on every request.
 
-### 4. Use the paid plan (~$7/mo)
+### 4. Free plan — what changes, and how it's handled
 
-Render's **free plan sleeps after ~15 minutes of inactivity.** Both per-minute cron jobs sleep
-with it, so meeting reminders stop. Free is fine for a demo you poke at manually; it is not
-fine if reminders are expected to work.
+The blueprint is configured for **`plan: free`**. Two consequences, both already dealt with:
+
+**a) Migrations run at start, not pre-deploy.** `preDeployCommand` is a paid feature, so
+`startCommand` runs `migration:run` first. TypeORM skips already-applied migrations, so this is
+safe on every restart — and restarts are frequent on free. If a migration fails the process
+exits and the deploy is marked failed, which beats booting against a half-migrated schema.
+
+**b) The service sleeps after ~15 minutes idle — and the cron timers sleep with it.**
+This is the one that matters: `calendar-reminder.service.ts` and `notifications.service.ts` both
+run `@Cron(EVERY_MINUTE)`, and on a sleeping service **meeting reminders simply stop going out.**
+
+To fix that without paying, an external scheduler calls a job endpoint, which **wakes the
+service and runs the work**:
+
+```
+POST https://<your-service>.onrender.com/api/v1/jobs/tick
+Header: x-cron-secret: <the CRON_SECRET value from Render>
+```
+
+Set it up on any free scheduler — [cron-job.org](https://cron-job.org), UptimeRobot, or a
+GitHub Actions workflow — at **every 5 minutes**. The reminder window is 10 minutes, so a
+5-minute cadence gives each occurrence two chances to be caught.
+
+Both jobs are **idempotent**: reminders are deduplicated per occurrence and the retry only
+touches rows already marked `FAILED`. An extra call is harmless; a missed one is picked up by
+the next.
+
+`CRON_SECRET` is generated automatically by the blueprint — copy it from the Render dashboard
+into your scheduler. Without it the endpoint returns **503 (disabled)** rather than being
+publicly callable, and a wrong value returns 403. The endpoint is excluded from Swagger and
+from rate limiting.
+
+**What free still costs you**
+
+| | Effect |
+|---|---|
+| Cold start | ~50s on the first request after sleeping. The 5-minute ping mostly avoids this |
+| 750 instance-hours/month | One always-pinged service ≈ 730h — it fits, but only if it's your **only** free service |
+| Single instance | Fine. The in-memory cache and crons both assume one instance anyway |
+
+Upgrade to Starter (~$7/mo) when the cold starts start to annoy real users — nothing in the
+config needs to change except `plan:`, and you can then move migrations back to
+`preDeployCommand`.
 
 ---
 
