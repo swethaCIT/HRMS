@@ -28,10 +28,27 @@ export async function buildCacheOptions(config: ConfigService): Promise<CacheMod
 
   try {
     // Imported lazily so a deployment without Redis never loads the client.
-    const { default: KeyvRedis } = await import('@keyv/redis');
+    //
+    // The constructor is resolved defensively rather than destructured as
+    // `{ default: KeyvRedis }`: @keyv/redis ships different export shapes
+    // across versions and module systems (`default`, the named `KeyvRedis`,
+    // or module.exports itself under CJS interop). Pinning the destructure to
+    // one of them type-checks against whichever version happens to be in the
+    // local lockfile and then fails the build on a fresh install elsewhere —
+    // which is exactly how this broke on Vercel with
+    // "This expression is not constructable".
+    const mod = (await import('@keyv/redis')) as Record<string, unknown>;
+    const KeyvRedis = (mod.default ?? mod.KeyvRedis ?? mod) as new (uri: string) => {
+      on?: (event: string, handler: (err: unknown) => void) => void;
+    };
+
+    if (typeof KeyvRedis !== 'function') {
+      throw new Error('@keyv/redis did not export a constructor');
+    }
+
     const store = new KeyvRedis(url);
     // Never let a cache outage take the API down — log and keep serving.
-    store.on?.('error', (err: any) => logger.error(`Redis cache error: ${err?.message}`));
+    store.on?.('error', (err: unknown) => logger.error(`Redis cache error: ${(err as Error)?.message}`));
     logger.log(`Using Redis cache at ${safeUrl(url)}`);
     return { isGlobal: true, ttl, stores: [store] } as CacheModuleOptions;
   } catch (err: any) {
