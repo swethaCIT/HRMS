@@ -33,10 +33,45 @@ export class LeavesService {
     return new Date(d).toISOString().slice(0, 10);
   }
 
+  /**
+   * Longest single request accepted. Maternity leave is the longest real
+   * allocation at 182 days; 366 leaves room for a full-year special case
+   * while still rejecting an obvious mistake like a 1,001-day request.
+   */
+  private static readonly MAX_LEAVE_DAYS = 366;
+  /** How far back a leave may start. Retroactive sick leave is legitimate; 2020 is not. */
+  private static readonly MAX_BACKDATE_DAYS = 365;
+
   async create(dto: CreateLeaveDto): Promise<Leave> {
     const start = new Date(dto.startDate);
     const end = new Date(dto.endDate);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('startDate and endDate must be valid dates.');
+    }
+
+    // None of this was checked. A request whose end preceded its start was
+    // accepted and stored with a NEGATIVE totalDays, which then went straight
+    // into the balance sums — producing a "pending: -7" that silently handed
+    // the employee back days they had never taken.
+    if (end.getTime() < start.getTime()) {
+      throw new BadRequestException('endDate cannot be earlier than startDate.');
+    }
+
     const totalDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+
+    if (totalDays > LeavesService.MAX_LEAVE_DAYS) {
+      throw new BadRequestException(
+        `A single leave request cannot exceed ${LeavesService.MAX_LEAVE_DAYS} days (this one is ${totalDays}).`,
+      );
+    }
+
+    const backdatedByDays = Math.floor((Date.now() - start.getTime()) / (1000 * 60 * 60 * 24));
+    if (backdatedByDays > LeavesService.MAX_BACKDATE_DAYS) {
+      throw new BadRequestException(
+        `startDate is ${backdatedByDays} days in the past. Leave cannot be applied for more than ${LeavesService.MAX_BACKDATE_DAYS} days retroactively.`,
+      );
+    }
 
     const leave = this.leaveRepo.create({
       ...dto,
@@ -180,7 +215,10 @@ export class LeavesService {
       const y = new Date(l.startDate).getFullYear();
       if (y !== year) continue;
       const a = (acc[l.type] = acc[l.type] || { used: 0, pending: 0 });
-      const days = Number(l.totalDays) || 0;
+      // Floor at 0: create() now rejects reversed dates, but rows written
+      // before that fix (or by any future path) must not be able to subtract
+      // from the totals and hand back days that were never taken.
+      const days = Math.max(0, Number(l.totalDays) || 0);
       if (l.status === LeaveStatus.APPROVED) a.used += days;
       else if (l.status === LeaveStatus.PENDING) a.pending += days;
     }

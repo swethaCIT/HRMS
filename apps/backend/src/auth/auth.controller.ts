@@ -1,6 +1,7 @@
-import { Controller, Post, Get, Body, HttpCode, HttpStatus, UseGuards, Req } from '@nestjs/common';
+import { Controller, Post, Get, Body, HttpCode, HttpStatus, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import type { Request } from 'express';
-import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -16,10 +17,33 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly employeesService: EmployeesService,
+    private readonly config: ConfigService,
   ) {}
 
+  /**
+   * Self-service account creation. **Disabled unless ALLOW_PUBLIC_REGISTRATION
+   * is set**, and off by default.
+   *
+   * Nothing in the product calls this: the real signup path is the invite flow
+   * (POST /onboarding/invite -> /verify -> /complete), which provisions a User
+   * AND an Employee together. This endpoint only ever created a User, leaving a
+   * half-provisioned account whose owner could sign in but had no employee
+   * record — every personal endpoint then 403'd on an `undefined` id.
+   *
+   * Worse, it was an unauthenticated way into a company's HR system: a stranger
+   * could mint a valid token and read the staff directory. That second half is
+   * now also fixed at the source (see employee-visibility.ts), but an open
+   * registration endpoint on an HRMS is not something to leave switched on.
+   */
   @Post('register')
+  @ApiOperation({ summary: 'Self-service registration (disabled unless ALLOW_PUBLIC_REGISTRATION=true)' })
   register(@Body() dto: CreateUserDto) {
+    const allowed = String(this.config.get('ALLOW_PUBLIC_REGISTRATION') ?? '').toLowerCase() === 'true';
+    if (!allowed) {
+      throw new ForbiddenException(
+        'Self-service registration is disabled. Ask HR to send you an onboarding invite.',
+      );
+    }
     return this.authService.register(dto);
   }
 

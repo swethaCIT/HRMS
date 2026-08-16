@@ -90,9 +90,11 @@ export const CASES = {
     { op: 'POST /auth/login', as: null, body: () => ({ email: 'employee@hrms.com', password: 'WrongPassword1' }), expect: 401, note: 'wrong password refused' },
     { op: 'GET /auth/me', as: 'employee', expect: 200 },
     { op: 'GET /auth/me', as: null, expect: 401, note: 'no token refused' },
-    { op: 'POST /auth/register', as: null, body: () => ({ email: `harness.${Date.now()}@hrms.com`, password: 'Password123', role: 'admin' }), expect: 201,
-      assert: (b, ctx) => ctx.roleOfToken(b.access_token).then((r) => r === 'employee' || `privilege escalation: got role ${r}`),
-      note: 'asks for admin, must be created as employee' },
+    // Self-service registration is disabled unless ALLOW_PUBLIC_REGISTRATION is
+    // set. It only ever created a User with no Employee, and it was an
+    // unauthenticated way into a company's HR system.
+    { op: 'POST /auth/register', as: null, body: () => ({ email: `harness.${Date.now()}@hrms.com`, password: 'Password123', role: 'admin' }), expect: 403,
+      note: 'public registration is closed by default' },
     { op: 'POST /auth/forgot-password', as: null, body: () => ({ email: 'employee@hrms.com' }), expect: 200 },
     { op: 'POST /auth/reset-password', as: null, body: () => ({ email: 'employee@hrms.com', otp: '000000', password: 'Whatever123' }), expect: 400, note: 'bad OTP refused' },
   ],
@@ -114,7 +116,24 @@ export const CASES = {
   ],
 
   employees: [
-    { op: 'GET /employees', as: 'employee', expect: 200, note: 'directory readable by all' },
+    { op: 'GET /employees', as: 'employee', expect: 200, note: 'directory readable by all',
+      // The directory used to return the whole row to every signed-in user, so
+      // any employee could read every colleague's PAN, UAN, bank details, date
+      // of birth, home address, personal email and emergency contact.
+      assert: (b, ctx) => {
+        const rows = Array.isArray(b) ? b : [];
+        const mine = ctx.vars.employeeId;
+        const sensitive = ['pan', 'uan', 'bankName', 'bankLast4', 'dateOfBirth', 'address', 'personalEmail', 'emergencyContactName', 'emergencyContactPhone'];
+        const leaked = new Set();
+        for (const e of rows) {
+          if (e.id === mine) continue;            // your own record is fine
+          for (const f of sensitive) if (e[f] !== undefined && e[f] !== null && e[f] !== '') leaked.add(f);
+        }
+        if (leaked.size) return `colleague PII exposed to a plain employee: ${[...leaked].join(', ')}`;
+        return rows.length > 0 && rows.every((e) => e.firstName) ? true : 'directory came back unusable';
+      } },
+    { op: 'GET /employees', as: 'hr', expect: 200, note: 'HR still gets the full record',
+      assert: (b) => (Array.isArray(b) && b.some((e) => e.pan || e.bankLast4 || e.address)) || 'HR lost access to full employee records' },
     { op: 'GET /employees/{id}', as: 'employee', params: { id: '{employeeId}' }, expect: 200 },
     { op: 'PATCH /employees/{id}', as: 'employee', params: { id: '{employeeId}' }, body: () => ({ phone: '+91 90000 00000' }), expect: 403, note: 'writes are HR/Admin' },
     { op: 'PATCH /employees/{id}', as: 'hr', params: { id: '{employeeId}' }, body: () => ({ workMode: 'Hybrid' }), expect: 200 },
@@ -133,6 +152,12 @@ export const CASES = {
   ],
 
   leaves: [
+    // Date sanity. A request whose end preceded its start used to be accepted
+    // and stored with a NEGATIVE totalDays, which fed straight into the
+    // balance sums and handed back days that were never taken.
+    { op: 'POST /leaves', as: 'employee', body: (c) => ({ employeeId: c.employeeId, type: 'casual', startDate: '2026-12-20', endDate: '2026-12-10', reason: 'harness: reversed dates' }), expect: 400, note: 'endDate before startDate rejected' },
+    { op: 'POST /leaves', as: 'employee', body: (c) => ({ employeeId: c.employeeId, type: 'casual', startDate: '2020-01-01', endDate: '2020-01-02', reason: 'harness: ancient' }), expect: 400, note: 'cannot backdate years' },
+    { op: 'POST /leaves', as: 'employee', body: (c) => ({ employeeId: c.employeeId, type: 'casual', startDate: '2027-01-01', endDate: '2029-09-27', reason: 'harness: absurd length' }), expect: 400, note: '1000-day request rejected' },
     { op: 'GET /leaves', as: 'manager', expect: 200 },
     { op: 'GET /leaves', as: 'employee', expect: 403 },
     { op: 'GET /leaves/employee/{employeeId}', as: 'employee', params: { employeeId: '{employeeId}' }, expect: 200 },
