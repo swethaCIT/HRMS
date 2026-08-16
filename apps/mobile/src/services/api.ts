@@ -26,15 +26,68 @@ export function setSessionExpiredHandler(handler: SessionExpiredHandler) {
   onSessionExpired = handler;
 }
 
+/**
+ * Swap the expired access token for a fresh one.
+ *
+ * Access tokens are now ~15 minutes (they used to last 7 days, which is why a
+ * leaked one could not be revoked). Without this the user would be signed out
+ * every quarter of an hour; with it the refresh token in storage keeps the
+ * session alive until it is revoked server-side.
+ *
+ * A single in-flight promise is shared, so a burst of requests all 401'ing at
+ * once triggers ONE refresh rather than a stampede — and, more importantly, not
+ * several rotations racing each other. The server treats a replayed refresh
+ * token as theft and kills the whole session, so racing rotations would log the
+ * user out for real.
+ */
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const refresh_token = await AsyncStorage.getItem('refresh_token');
+      if (!refresh_token) return null;
+      // A bare axios call: `api` would re-enter this interceptor on failure.
+      const { data } = await axios.post(`${API_BASE_URL}/auth/refresh`, { refresh_token }, { timeout: 10000 });
+      if (!data?.access_token) return null;
+      await AsyncStorage.setItem('access_token', data.access_token);
+      if (data.refresh_token) await AsyncStorage.setItem('refresh_token', data.refresh_token);
+      return data.access_token as string;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
+    const original = error.config ?? {};
+    const isAuthCall = typeof original.url === 'string' && original.url.includes('/auth/');
+
+    if (error.response?.status === 401 && !original._retried && !isAuthCall) {
+      original._retried = true;                 // only ever retry once
+      const fresh = await refreshAccessToken();
+      if (fresh) {
+        original.headers = { ...(original.headers ?? {}), Authorization: `Bearer ${fresh}` };
+        return api(original);
+      }
+    }
+
     if (error.response?.status === 401) {
-      // Clearing storage alone left Redux still holding a token, so the app kept
-      // rendering the signed-in tabs while every request 401'd and each screen
-      // quietly swapped in mock data. Drive a real sign-out instead.
-      await AsyncStorage.removeItem('access_token');
-      await AsyncStorage.removeItem('auth_cache');
+      // Refresh failed, or this WAS the refresh call: the session is genuinely
+      // over. Clearing storage alone left Redux still holding a token, so the
+      // app kept rendering signed-in tabs while every request 401'd. Drive a
+      // real sign-out instead.
+      await Promise.all([
+        AsyncStorage.removeItem('access_token'),
+        AsyncStorage.removeItem('refresh_token'),
+        AsyncStorage.removeItem('auth_cache'),
+      ]);
       onSessionExpired?.();
     }
     return Promise.reject(error);
@@ -47,6 +100,9 @@ export const authApi = {
   register: (email: string, password: string) =>
     api.post('/auth/register', { email, password }),
   me: () => api.get('/auth/me'),
+  /** Revoke a refresh token server-side. See authSlice.logout. */
+  logout: (refresh_token: string) => api.post('/auth/logout', { refresh_token }),
+  refresh: (refresh_token: string) => api.post('/auth/refresh', { refresh_token }),
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
   resetPassword: (email: string, otp: string, password: string) =>
     api.post('/auth/reset-password', { email, otp, password }),
@@ -160,6 +216,11 @@ export const analyticsApi = {
 export const payrollApi = {
   getByEmployee: (employeeId: string) => api.get(`/payroll/employee/${employeeId}`),
   getAll: () => api.get('/payroll'),
+  /** Set someone's pay for a month. HR/Admin. Duplicate period returns 409. */
+  generate: (data: { employeeId: string; month: number; year: number; basicSalary: number }) =>
+    api.post('/payroll/generate', data),
+  /** Mark a generated payslip as paid. HR/Admin. */
+  markPaid: (id: string) => api.patch(`/payroll/${id}/pay`),
 };
 
 export const leaveApprovalApi = {

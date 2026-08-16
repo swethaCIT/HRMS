@@ -84,70 +84,105 @@ export class CreateEmployeeDto {
      ──────────────────────────────────────────────────────────────────────── */
 
   @ApiPropertyOptional({ description: 'Band / level, e.g. "L3 · Senior"' })
-  @IsOptional() @IsString() @MaxLength(60)
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
   grade?: string;
 
   @ApiPropertyOptional({ example: 'Bengaluru, IN' })
-  @IsOptional() @IsString() @MaxLength(120)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
   workLocation?: string;
 
   @ApiPropertyOptional({ enum: ['Office', 'Hybrid', 'Remote'] })
-  @IsOptional() @IsIn(['Office', 'Hybrid', 'Remote'])
+  @IsOptional()
+  @IsIn(['Office', 'Hybrid', 'Remote'])
   workMode?: string;
 
   @ApiPropertyOptional({ description: "Reporting manager's display name" })
-  @IsOptional() @IsString() @MaxLength(120)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
   reportingManager?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(40)
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   gender?: string;
 
   @ApiPropertyOptional({ example: 'O+' })
-  @IsOptional() @IsString() @MaxLength(8)
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
   bloodGroup?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(40)
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
   maritalStatus?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(60)
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
   nationality?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsEmail()
+  @IsOptional()
+  @IsEmail()
   personalEmail?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(300)
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
   address?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(120)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
   emergencyContactName?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(20)
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
   emergencyContactPhone?: string;
 
-  @ApiPropertyOptional({ description: 'PAN. Stored as-is; treat as sensitive.' })
-  @IsOptional() @IsString() @MaxLength(20)
+  @ApiPropertyOptional({
+    description: 'PAN. Stored as-is; treat as sensitive.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
   pan?: string;
 
   @ApiPropertyOptional({ description: 'PF universal account number' })
-  @IsOptional() @IsString() @MaxLength(24)
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
   uan?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(120)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
   bankName?: string;
 
-  @ApiPropertyOptional({ description: 'Last 4 digits only — never store a full account number' })
-  @IsOptional() @IsString() @MaxLength(4)
+  @ApiPropertyOptional({
+    description: 'Last 4 digits only — never store a full account number',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4)
   bankLast4?: string;
 
   @ApiPropertyOptional()
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   avatarUrl?: string;
 }

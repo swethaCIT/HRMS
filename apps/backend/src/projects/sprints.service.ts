@@ -23,8 +23,10 @@ export class SprintsService {
     @InjectRepository(Sprint) private readonly sprintRepo: Repository<Sprint>,
     @InjectRepository(WorkItem) private readonly itemRepo: Repository<WorkItem>,
     @InjectRepository(WorkLog) private readonly logRepo: Repository<WorkLog>,
-    @InjectRepository(Project) private readonly projectRepo: Repository<Project>,
-    @InjectRepository(ProjectTeam) private readonly teamRepo: Repository<ProjectTeam>,
+    @InjectRepository(Project)
+    private readonly projectRepo: Repository<Project>,
+    @InjectRepository(ProjectTeam)
+    private readonly teamRepo: Repository<ProjectTeam>,
   ) {}
 
   /**
@@ -36,7 +38,10 @@ export class SprintsService {
     const sprint = await this.sprintRepo.findOne({ where: { id: sprintId } });
     if (!sprint) throw new NotFoundException('Sprint not found');
 
-    const teams = await this.teamRepo.find({ where: { projectId: sprint.projectId }, order: { createdAt: 'ASC' } });
+    const teams = await this.teamRepo.find({
+      where: { projectId: sprint.projectId },
+      order: { createdAt: 'ASC' },
+    });
     const combined = await this.burndown(sprintId);
 
     const series = await Promise.all(
@@ -56,7 +61,9 @@ export class SprintsService {
           itemsClosed: b.itemsClosed,
           itemsActive: b.itemsActive,
           hoursLogged: b.hoursLogged,
-          progress: b.itemsTotal ? Math.round((b.itemsClosed / b.itemsTotal) * 100) : 0,
+          progress: b.itemsTotal
+            ? Math.round((b.itemsClosed / b.itemsTotal) * 100)
+            : 0,
         };
       }),
     );
@@ -76,21 +83,30 @@ export class SprintsService {
         variance: combined.variance,
         itemsTotal: combined.itemsTotal,
         itemsClosed: combined.itemsClosed,
-        progress: combined.itemsTotal ? Math.round((combined.itemsClosed / combined.itemsTotal) * 100) : 0,
+        progress: combined.itemsTotal
+          ? Math.round((combined.itemsClosed / combined.itemsTotal) * 100)
+          : 0,
       },
       // Teams with nothing in this sprint are dropped — an empty flat line adds noise.
       teams: series.filter((s) => s.itemsTotal > 0),
-      teamsWithoutWork: series.filter((s) => s.itemsTotal === 0).map((s) => ({ teamId: s.teamId, name: s.name })),
+      teamsWithoutWork: series
+        .filter((s) => s.itemsTotal === 0)
+        .map((s) => ({ teamId: s.teamId, name: s.name })),
     };
   }
 
   /** Sprint list for a project, each with its own completion rollup. */
   async findByProject(projectId: string) {
-    const sprints = await this.sprintRepo.find({ where: { projectId }, order: { startDate: 'ASC' } });
+    const sprints = await this.sprintRepo.find({
+      where: { projectId },
+      order: { startDate: 'ASC' },
+    });
     if (!sprints.length) return [];
     const items = await this.itemRepo.find({ where: { projectId } });
     return sprints.map((s) => {
-      const own = items.filter((i) => i.sprintId === s.id && i.state !== WorkItemState.REMOVED);
+      const own = items.filter(
+        (i) => i.sprintId === s.id && i.state !== WorkItemState.REMOVED,
+      );
       const closed = own.filter((i) => i.state === WorkItemState.CLOSED);
       return {
         ...s,
@@ -98,30 +114,45 @@ export class SprintsService {
         itemsClosed: closed.length,
         itemsActive: own.filter((i) => i.state === WorkItemState.ACTIVE).length,
         pointsTotal: round1(own.reduce((a, i) => a + (i.storyPoints || 0), 0)),
-        pointsClosed: round1(closed.reduce((a, i) => a + (i.storyPoints || 0), 0)),
-        estimated: round1(own.reduce((a, i) => a + (i.originalEstimate || 0), 0)),
+        pointsClosed: round1(
+          closed.reduce((a, i) => a + (i.storyPoints || 0), 0),
+        ),
+        estimated: round1(
+          own.reduce((a, i) => a + (i.originalEstimate || 0), 0),
+        ),
         remaining: round1(own.reduce((a, i) => a + (i.remainingWork || 0), 0)),
         completed: round1(own.reduce((a, i) => a + (i.completedWork || 0), 0)),
-        progress: own.length ? Math.round((closed.length / own.length) * 100) : 0,
+        progress: own.length
+          ? Math.round((closed.length / own.length) * 100)
+          : 0,
       };
     });
   }
 
-  async create(projectId: string, dto: CreateSprintDto, actor?: { id?: string; name?: string }) {
-    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+  async create(
+    projectId: string,
+    dto: CreateSprintDto,
+    actor?: { id?: string; name?: string },
+  ) {
+    const project = await this.projectRepo.findOne({
+      where: { id: projectId },
+    });
     if (!project) throw new NotFoundException('Project not found');
     const sprint = this.sprintRepo.create({
       ...dto,
       projectId,
       startDate: new Date(dto.startDate),
       endDate: new Date(dto.endDate),
-      status: dto.status ?? this.statusFor(new Date(dto.startDate), new Date(dto.endDate)),
+      status:
+        dto.status ??
+        this.statusFor(new Date(dto.startDate), new Date(dto.endDate)),
       createdById: actor?.id,
       createdByName: actor?.name,
     });
     const saved = await this.sprintRepo.save(sprint);
     // Only one sprint can be "current" per project — demote any other.
-    if (saved.status === SprintStatus.CURRENT) await this.demoteOthers(projectId, saved.id);
+    if (saved.status === SprintStatus.CURRENT)
+      await this.demoteOthers(projectId, saved.id);
     return saved;
   }
 
@@ -134,7 +165,8 @@ export class SprintsService {
       endDate: dto.endDate ? new Date(dto.endDate) : sprint.endDate,
     });
     const saved = await this.sprintRepo.save(sprint);
-    if (saved.status === SprintStatus.CURRENT) await this.demoteOthers(saved.projectId, saved.id);
+    if (saved.status === SprintStatus.CURRENT)
+      await this.demoteOthers(saved.projectId, saved.id);
     return saved;
   }
 
@@ -155,10 +187,15 @@ export class SprintsService {
   }
 
   private async demoteOthers(projectId: string, keepId: string) {
-    const others = await this.sprintRepo.find({ where: { projectId, status: SprintStatus.CURRENT } });
+    const others = await this.sprintRepo.find({
+      where: { projectId, status: SprintStatus.CURRENT },
+    });
     for (const s of others) {
       if (s.id === keepId) continue;
-      s.status = startOfDay(s.endDate).getTime() < startOfDay(new Date()).getTime() ? SprintStatus.COMPLETED : SprintStatus.FUTURE;
+      s.status =
+        startOfDay(s.endDate).getTime() < startOfDay(new Date()).getTime()
+          ? SprintStatus.COMPLETED
+          : SprintStatus.FUTURE;
       await this.sprintRepo.save(s);
     }
   }
@@ -176,8 +213,12 @@ export class SprintsService {
 
     // `teamId` narrows the curve to one squad — that's the per-team sprint graph.
     const where = teamId ? { sprintId: id, teamId } : { sprintId: id };
-    const items = (await this.itemRepo.find({ where })).filter((i) => i.state !== WorkItemState.REMOVED);
-    const logs = await this.logRepo.find({ where: { projectId: sprint.projectId } });
+    const items = (await this.itemRepo.find({ where })).filter(
+      (i) => i.state !== WorkItemState.REMOVED,
+    );
+    const logs = await this.logRepo.find({
+      where: { projectId: sprint.projectId },
+    });
     const sprintItemIds = new Set(items.map((i) => i.id));
     const sprintLogs = logs.filter((l) => sprintItemIds.has(l.workItemId));
 
@@ -185,12 +226,21 @@ export class SprintsService {
     // else a flat 1 per item so the chart still means something.
     const hours = items.reduce((s, i) => s + (i.originalEstimate || 0), 0);
     const points = items.reduce((s, i) => s + (i.storyPoints || 0), 0);
-    const unit: 'hours' | 'points' | 'items' = hours > 0 ? 'hours' : points > 0 ? 'points' : 'items';
-    const effortOf = (i: WorkItem) => (unit === 'hours' ? i.originalEstimate || 0 : unit === 'points' ? i.storyPoints || 0 : 1);
+    const unit: 'hours' | 'points' | 'items' =
+      hours > 0 ? 'hours' : points > 0 ? 'points' : 'items';
+    const effortOf = (i: WorkItem) =>
+      unit === 'hours'
+        ? i.originalEstimate || 0
+        : unit === 'points'
+          ? i.storyPoints || 0
+          : 1;
 
     const start = startOfDay(sprint.startDate);
     const end = startOfDay(sprint.endDate);
-    const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1);
+    const totalDays = Math.max(
+      1,
+      Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1,
+    );
     const today = startOfDay(new Date());
     const total = round1(items.reduce((s, i) => s + effortOf(i), 0));
 
@@ -199,7 +249,13 @@ export class SprintsService {
     // import, seeded history) proves it existed earlier — an item can't be closed
     // before it existed, so taking the minimum keeps the curve honest either way.
     const entryOf = (i: WorkItem) => {
-      const stamps = [i.createdAt, i.startDate, i.activatedAt, i.resolvedAt, i.closedAt]
+      const stamps = [
+        i.createdAt,
+        i.startDate,
+        i.activatedAt,
+        i.resolvedAt,
+        i.closedAt,
+      ]
         .filter(Boolean)
         .map((d) => new Date(d).getTime());
       return stamps.length ? Math.min(...stamps) : 0;
@@ -219,11 +275,18 @@ export class SprintsService {
       if (day.getTime() <= today.getTime()) {
         const remaining = items
           .filter((i) => entryOf(i) <= cut.getTime())
-          .filter((i) => !(i.closedAt && new Date(i.closedAt).getTime() <= cut.getTime()))
+          .filter(
+            (i) =>
+              !(i.closedAt && new Date(i.closedAt).getTime() <= cut.getTime()),
+          )
           .reduce((s, i) => s + effortOf(i), 0);
         actual.push(round1(remaining));
         loggedPerDay.push(
-          round1(sprintLogs.filter((l) => startOfDay(l.date).getTime() === day.getTime()).reduce((s, l) => s + (l.hours || 0), 0)),
+          round1(
+            sprintLogs
+              .filter((l) => startOfDay(l.date).getTime() === day.getTime())
+              .reduce((s, l) => s + (l.hours || 0), 0),
+          ),
         );
       } else {
         actual.push(null);
@@ -232,10 +295,16 @@ export class SprintsService {
     }
 
     const closed = items.filter((i) => i.state === WorkItemState.CLOSED);
-    const elapsed = Math.min(totalDays, Math.max(0, Math.round((today.getTime() - start.getTime()) / DAY_MS) + 1));
+    const elapsed = Math.min(
+      totalDays,
+      Math.max(0, Math.round((today.getTime() - start.getTime()) / DAY_MS) + 1),
+    );
     const liveActual = actual.filter((v): v is number => v !== null);
-    const currentRemaining = liveActual.length ? liveActual[liveActual.length - 1] : total;
-    const expected = ideal[Math.max(0, Math.min(ideal.length - 1, elapsed - 1))] ?? 0;
+    const currentRemaining = liveActual.length
+      ? liveActual[liveActual.length - 1]
+      : total;
+    const expected =
+      ideal[Math.max(0, Math.min(ideal.length - 1, elapsed - 1))] ?? 0;
 
     return {
       sprint,
@@ -255,11 +324,16 @@ export class SprintsService {
       itemsClosed: closed.length,
       itemsActive: items.filter((i) => i.state === WorkItemState.ACTIVE).length,
       itemsNew: items.filter((i) => i.state === WorkItemState.NEW).length,
-      itemsResolved: items.filter((i) => i.state === WorkItemState.RESOLVED).length,
+      itemsResolved: items.filter((i) => i.state === WorkItemState.RESOLVED)
+        .length,
       pointsTotal: round1(items.reduce((s, i) => s + (i.storyPoints || 0), 0)),
-      pointsClosed: round1(closed.reduce((s, i) => s + (i.storyPoints || 0), 0)),
+      pointsClosed: round1(
+        closed.reduce((s, i) => s + (i.storyPoints || 0), 0),
+      ),
       hoursLogged: round1(sprintLogs.reduce((s, l) => s + (l.hours || 0), 0)),
-      estimated: round1(items.reduce((s, i) => s + (i.originalEstimate || 0), 0)),
+      estimated: round1(
+        items.reduce((s, i) => s + (i.originalEstimate || 0), 0),
+      ),
       completed: round1(items.reduce((s, i) => s + (i.completedWork || 0), 0)),
       remaining: round1(items.reduce((s, i) => s + (i.remainingWork || 0), 0)),
     };

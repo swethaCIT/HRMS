@@ -1,4 +1,16 @@
-import { IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { ProjectStatus } from '../entities/project.entity';
@@ -12,7 +24,9 @@ export class CreateProjectDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiPropertyOptional({ description: 'Short code, e.g. ATLAS. Derived from the name when omitted.' })
+  @ApiPropertyOptional({
+    description: 'Short code, e.g. ATLAS. Derived from the name when omitted.',
+  })
   @IsOptional()
   @IsString()
   key?: string;
@@ -73,12 +87,16 @@ export class AddTeamMemberDto {
   @IsNotEmpty()
   employeeId: string;
 
-  @ApiProperty({ description: 'Display name, denormalised so rosters render without a join' })
+  @ApiProperty({
+    description: 'Display name, denormalised so rosters render without a join',
+  })
   @IsString()
   @IsNotEmpty()
   name: string;
 
-  @ApiPropertyOptional({ description: 'Squad role, e.g. Developer / QA / Tech Lead' })
+  @ApiPropertyOptional({
+    description: 'Squad role, e.g. Developer / QA / Tech Lead',
+  })
   @IsOptional()
   @IsString()
   role?: string;
@@ -91,7 +109,10 @@ export class AddTeamMemberDto {
   @IsEnum(TeamAccessLevel)
   accessLevel?: TeamAccessLevel;
 
-  @ApiPropertyOptional({ description: 'Planning capacity, hours per day', default: 8 })
+  @ApiPropertyOptional({
+    description: 'Planning capacity, hours per day',
+    default: 8,
+  })
   @IsOptional()
   @IsNumber()
   capacityHoursPerDay?: number;

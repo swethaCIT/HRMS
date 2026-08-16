@@ -88,8 +88,16 @@ export class AuditService {
   }
 
   /** Only the fields that actually changed, as before/after pairs. */
-  diff(before: Record<string, any>, after: Record<string, any>, fields: Record<string, string>) {
-    const changes: { field: string; from?: string | null; to?: string | null }[] = [];
+  diff(
+    before: Record<string, any>,
+    after: Record<string, any>,
+    fields: Record<string, string>,
+  ) {
+    const changes: {
+      field: string;
+      from?: string | null;
+      to?: string | null;
+    }[] = [];
     for (const [key, label] of Object.entries(fields)) {
       if (!(key in after)) continue;
       const from = asText(before?.[key]);
@@ -102,7 +110,9 @@ export class AuditService {
   /** "Meera Iyer approved leave for Rahul Verma" */
   private describe(e: AuditEntry): string {
     const who = e.actor?.name ?? 'Someone';
-    const what = e.entityLabel ? `${e.entityType} "${e.entityLabel}"` : e.entityType;
+    const what = e.entityLabel
+      ? `${e.entityType} "${e.entityLabel}"`
+      : e.entityType;
     const to = e.subjectName ? ` for ${e.subjectName}` : '';
     const verb: Record<string, string> = {
       [AuditAction.CREATED]: 'created',
@@ -124,7 +134,8 @@ export class AuditService {
       [AuditAction.ACCESS_CHANGED]: 'changed access on',
       [AuditAction.VIEWED]: 'viewed',
     };
-    if (e.action === AuditAction.LOGIN || e.action === AuditAction.LOGIN_FAILED) return `${who} ${verb[e.action]}`;
+    if (e.action === AuditAction.LOGIN || e.action === AuditAction.LOGIN_FAILED)
+      return `${who} ${verb[e.action]}`;
     return `${who} ${verb[e.action] ?? e.action} ${what}${to}`;
   }
 
@@ -136,7 +147,8 @@ export class AuditService {
     if (q.entityType) where.entityType = q.entityType;
     if (q.entityId) where.entityId = q.entityId;
     if (q.action) where.action = q.action;
-    if (q.from && q.to) where.createdAt = Between(new Date(q.from), new Date(q.to));
+    if (q.from && q.to)
+      where.createdAt = Between(new Date(q.from), new Date(q.to));
 
     const [items, total] = await this.repo.findAndCount({
       where,
@@ -149,7 +161,11 @@ export class AuditService {
 
   /** Everything that ever happened to one record. */
   forEntity(entityType: string, entityId: string) {
-    return this.repo.find({ where: { entityType, entityId }, order: { createdAt: 'DESC' }, take: 200 });
+    return this.repo.find({
+      where: { entityType, entityId },
+      order: { createdAt: 'DESC' },
+      take: 200,
+    });
   }
 
   /** Counts by action over a window — powers the admin dashboard summary. */

@@ -21,13 +21,26 @@ import { MailModule } from '../mail/mail.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      Project, ProjectTeam, ProjectTeamMember, Sprint, WorkItem, WorkLog, ProjectActivity, Employee,
+      Project,
+      ProjectTeam,
+      ProjectTeamMember,
+      Sprint,
+      WorkItem,
+      WorkLog,
+      ProjectActivity,
+      Employee,
     ]),
     NotificationsModule,
     MailModule,
   ],
   controllers: [ProjectsController, SprintsController, WorkItemsController],
-  providers: [ActivityService, ProjectsService, SprintsService, WorkItemsService, ReportsService],
+  providers: [
+    ActivityService,
+    ProjectsService,
+    SprintsService,
+    WorkItemsService,
+    ReportsService,
+  ],
   exports: [ProjectsService, WorkItemsService],
 })
 export class ProjectsModule {}

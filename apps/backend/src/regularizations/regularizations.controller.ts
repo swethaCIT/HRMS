@@ -1,5 +1,18 @@
-import { Controller, Get, Post, Body, Param, Patch, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { RegularizationsService } from './regularizations.service';
 import { CreateRegularizationDto } from './dto/create-regularization.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -20,25 +33,50 @@ export class RegularizationsController {
   ) {}
 
   @Post()
-  @ApiOperation({ summary: 'Request an attendance correction', description: 'You may only file one in your own name.' })
-  @ApiForbiddenResponse({ description: 'You cannot file a correction for another employee' })
-  async create(@Body() dto: CreateRegularizationDto, @CurrentUser() user: User) {
-    await this.access.assertSelfOr(user, dto.employeeId, AccessControlService.ORG_WIDE, 'attendance corrections');
+  @ApiOperation({
+    summary: 'Request an attendance correction',
+    description: 'You may only file one in your own name.',
+  })
+  @ApiForbiddenResponse({
+    description: 'You cannot file a correction for another employee',
+  })
+  async create(
+    @Body() dto: CreateRegularizationDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertSelfOr(
+      user,
+      dto.employeeId,
+      AccessControlService.ORG_WIDE,
+      'attendance corrections',
+    );
     return this.regularizationsService.create(dto);
   }
 
   @Get()
   @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
-  @ApiOperation({ summary: 'All correction requests (manager/HR/Admin)', description: 'Backs the approvals inbox.' })
+  @ApiOperation({
+    summary: 'All correction requests (manager/HR/Admin)',
+    description: 'Backs the approvals inbox.',
+  })
   findAll() {
     return this.regularizationsService.findAll();
   }
 
   @Get('employee/:employeeId')
-  @ApiOperation({ summary: 'Corrections for one employee', description: 'Your own, or anyone’s if you approve them.' })
-  async findByEmployee(@Param('employeeId') employeeId: string, @CurrentUser() user: User) {
+  @ApiOperation({
+    summary: 'Corrections for one employee',
+    description: 'Your own, or anyone’s if you approve them.',
+  })
+  async findByEmployee(
+    @Param('employeeId') employeeId: string,
+    @CurrentUser() user: User,
+  ) {
     await this.access.assertSelfOr(
-      user, employeeId, AccessControlService.ORG_WIDE_WITH_MANAGERS, 'attendance corrections',
+      user,
+      employeeId,
+      AccessControlService.ORG_WIDE_WITH_MANAGERS,
+      'attendance corrections',
     );
     return this.regularizationsService.findByEmployee(employeeId);
   }

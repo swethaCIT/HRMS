@@ -28,7 +28,8 @@ export class HealthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Liveness / readiness probe',
-    description: 'Returns 503 when the database is unreachable or the schema has not been migrated.',
+    description:
+      'Returns 503 when the database is unreachable or the schema has not been migrated.',
   })
   async check(@Res({ passthrough: true }) res: Response) {
     let db = false;
@@ -45,7 +46,9 @@ export class HealthController {
         HealthController.REQUIRED_TABLE,
       ]);
       schema = !!rows?.[0]?.t;
-      if (!schema) detail = 'Database reachable but schema is missing — run migrations (npm run migration:run).';
+      if (!schema)
+        detail =
+          'Database reachable but schema is missing — run migrations (npm run migration:run).';
     } catch (err: any) {
       detail = err?.message;
     }

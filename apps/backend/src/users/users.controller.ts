@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -36,7 +45,11 @@ export class UsersController {
 
   @Patch(':id')
   @SkipAudit() // UsersService records these with the subject and field diffs
-  update(@Param('id') id: string, @Body() dto: UpdateUserDto, @CurrentUser() me: User) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() me: User,
+  ) {
     return this.usersService.update(id, dto, actorOf(me));
   }
 

@@ -1,4 +1,12 @@
-import { IsArray, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -48,7 +56,10 @@ export class CreateRequestDto {
   @MaxLength(2000)
   reason?: string;
 
-  @ApiPropertyOptional({ type: [DetailRowDto], description: 'Key/value rows shown on the expanded card' })
+  @ApiPropertyOptional({
+    type: [DetailRowDto],
+    description: 'Key/value rows shown on the expanded card',
+  })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

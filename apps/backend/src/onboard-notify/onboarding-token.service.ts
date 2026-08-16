@@ -16,9 +16,13 @@ export class OnboardingTokenService {
   ) {}
 
   private secret(): string {
-    const secret = this.config.get<string>('ONBOARDING_TOKEN_SECRET') || this.config.get<string>('JWT_SECRET');
+    const secret =
+      this.config.get<string>('ONBOARDING_TOKEN_SECRET') ||
+      this.config.get<string>('JWT_SECRET');
     if (!secret) {
-      throw new Error('Neither ONBOARDING_TOKEN_SECRET nor JWT_SECRET is set — cannot sign onboarding links.');
+      throw new Error(
+        'Neither ONBOARDING_TOKEN_SECRET nor JWT_SECRET is set — cannot sign onboarding links.',
+      );
     }
     return secret;
   }
@@ -28,11 +32,21 @@ export class OnboardingTokenService {
     return Number.isFinite(days) && days > 0 ? days : DEFAULT_EXPIRY_DAYS;
   }
 
-  private sign(onboardingId: string, version: number, expiresAtMs: number): string {
-    return createHmac('sha256', this.secret()).update(`${onboardingId}.${version}.${expiresAtMs}`).digest('base64url');
+  private sign(
+    onboardingId: string,
+    version: number,
+    expiresAtMs: number,
+  ): string {
+    return createHmac('sha256', this.secret())
+      .update(`${onboardingId}.${version}.${expiresAtMs}`)
+      .digest('base64url');
   }
 
-  private encode(onboardingId: string, version: number, expiresAtMs: number): string {
+  private encode(
+    onboardingId: string,
+    version: number,
+    expiresAtMs: number,
+  ): string {
     const idPart = Buffer.from(onboardingId, 'utf8').toString('base64url');
     return `${idPart}.${expiresAtMs}.${this.sign(onboardingId, version, expiresAtMs)}`;
   }
@@ -90,11 +104,15 @@ export class OnboardingTokenService {
     if (row.expiresAt.getTime() !== expiresAtMs) return null;
     if (expiresAtMs <= Date.now()) return null;
 
-    const expected = Buffer.from(this.sign(onboardingId, row.version, expiresAtMs));
+    const expected = Buffer.from(
+      this.sign(onboardingId, row.version, expiresAtMs),
+    );
     const actual = Buffer.from(sigPart);
-    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
+      return null;
 
-    if (!row.usedAt) await this.tokenRepo.update(row.id, { usedAt: new Date() });
+    if (!row.usedAt)
+      await this.tokenRepo.update(row.id, { usedAt: new Date() });
     return onboardingId;
   }
 }

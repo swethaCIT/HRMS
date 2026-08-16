@@ -1,4 +1,11 @@
-import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUrl,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
@@ -17,7 +24,10 @@ export class CreateDocumentDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiPropertyOptional({ enum: ['id', 'contract', 'payslip', 'certificate', 'other'], default: 'other' })
+  @ApiPropertyOptional({
+    enum: ['id', 'contract', 'payslip', 'certificate', 'other'],
+    default: 'other',
+  })
   @IsOptional()
   @IsIn(['id', 'contract', 'payslip', 'certificate', 'other'])
   category?: string;

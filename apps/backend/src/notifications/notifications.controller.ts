@@ -7,7 +7,12 @@ import {
   Body,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -69,7 +74,9 @@ export class NotificationsController {
   @Post('send')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Send a raw push notification (Admin only)' })
-  @ApiForbiddenResponse({ description: 'Only Admin may send raw push notifications' })
+  @ApiForbiddenResponse({
+    description: 'Only Admin may send raw push notifications',
+  })
   send(
     @Body('token') token: string,
     @Body('title') title: string,

@@ -15,7 +15,10 @@ export class AssetsService {
   }
 
   findByEmployee(employeeId: string): Promise<Asset[]> {
-    return this.assetRepo.find({ where: { employeeId }, order: { createdAt: 'DESC' } });
+    return this.assetRepo.find({
+      where: { employeeId },
+      order: { createdAt: 'DESC' },
+    });
   }
 
   create(data: Partial<Asset>): Promise<Asset> {

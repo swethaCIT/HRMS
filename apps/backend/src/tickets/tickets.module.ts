@@ -7,7 +7,11 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Ticket]), NotificationsModule, UsersModule],
+  imports: [
+    TypeOrmModule.forFeature([Ticket]),
+    NotificationsModule,
+    UsersModule,
+  ],
   controllers: [TicketsController],
   providers: [TicketsService],
   exports: [TicketsService],

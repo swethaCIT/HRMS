@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
 
 export enum OnboardEmployeeType {
   FRESHER = 'fresher',
@@ -65,7 +72,11 @@ export class OnboardingRecord {
   reportingManagerId: string;
 
   @Index()
-  @Column({ type: 'enum', enum: OnboardStatus, default: OnboardStatus.INVITATION_SENT })
+  @Column({
+    type: 'enum',
+    enum: OnboardStatus,
+    default: OnboardStatus.INVITATION_SENT,
+  })
   status: OnboardStatus;
 
   @Index()

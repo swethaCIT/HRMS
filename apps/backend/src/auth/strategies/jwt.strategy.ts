@@ -19,7 +19,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // verification would still accept any token signed with the hardcoded,
     // source-visible string — i.e. anyone could forge a token for any account.
     if (!secret) {
-      throw new Error('JWT_SECRET is not set — refusing to start with an insecure default.');
+      throw new Error(
+        'JWT_SECRET is not set — refusing to start with an insecure default.',
+      );
     }
 
     super({

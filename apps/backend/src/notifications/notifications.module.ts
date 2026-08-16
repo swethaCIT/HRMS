@@ -8,7 +8,10 @@ import { NotificationTemplate } from './entities/notification-template.entity';
 import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Notification, NotificationTemplate]), UsersModule],
+  imports: [
+    TypeOrmModule.forFeature([Notification, NotificationTemplate]),
+    UsersModule,
+  ],
   controllers: [NotificationsController],
   providers: [NotificationsService, NotificationTemplatesService],
   exports: [NotificationsService, NotificationTemplatesService],

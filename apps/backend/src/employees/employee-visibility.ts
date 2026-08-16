@@ -46,15 +46,21 @@ export type DirectoryEmployee = Partial<Employee> & { user?: unknown };
 export function toDirectoryEntry(employee: Employee): DirectoryEmployee {
   const out: Record<string, unknown> = {};
   for (const field of DIRECTORY_FIELDS) {
-    if (field in employee) out[field] = (employee as unknown as Record<string, unknown>)[field];
+    if (field in employee)
+      out[field] = (employee as unknown as Record<string, unknown>)[field];
   }
   // The linked user carries the work email and role, which the pickers need to
   // resolve a person to an account. It carries no PII beyond that.
   const user = (employee as unknown as { user?: Record<string, unknown> }).user;
   if (user) {
-    out.user = { id: user.id, email: user.email, role: user.role, isActive: user.isActive };
+    out.user = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+    };
   }
-  return out as DirectoryEmployee;
+  return out;
 }
 
 /**
@@ -72,12 +78,20 @@ export interface Viewer {
  * HR and Admin see everything; everyone else sees the full record only for
  * their own.
  */
-export function visibleEmployee(employee: Employee, viewer: Viewer | undefined): DirectoryEmployee {
+export function visibleEmployee(
+  employee: Employee,
+  viewer: Viewer | undefined,
+): DirectoryEmployee {
   const privileged = !!viewer?.role && FULL_ACCESS_ROLES.includes(viewer.role);
-  const isSelf = !!viewer?.id && (employee as unknown as { user?: { id?: string } }).user?.id === viewer.id;
+  const isSelf =
+    !!viewer?.id &&
+    (employee as unknown as { user?: { id?: string } }).user?.id === viewer.id;
   return privileged || isSelf ? employee : toDirectoryEntry(employee);
 }
 
-export function visibleEmployees(employees: Employee[], viewer: Viewer | undefined): DirectoryEmployee[] {
+export function visibleEmployees(
+  employees: Employee[],
+  viewer: Viewer | undefined,
+): DirectoryEmployee[] {
   return employees.map((e) => visibleEmployee(e, viewer));
 }

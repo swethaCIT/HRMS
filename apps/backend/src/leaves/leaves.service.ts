@@ -1,4 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -47,7 +54,9 @@ export class LeavesService {
     const end = new Date(dto.endDate);
 
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      throw new BadRequestException('startDate and endDate must be valid dates.');
+      throw new BadRequestException(
+        'startDate and endDate must be valid dates.',
+      );
     }
 
     // None of this was checked. A request whose end preceded its start was
@@ -55,10 +64,13 @@ export class LeavesService {
     // into the balance sums — producing a "pending: -7" that silently handed
     // the employee back days they had never taken.
     if (end.getTime() < start.getTime()) {
-      throw new BadRequestException('endDate cannot be earlier than startDate.');
+      throw new BadRequestException(
+        'endDate cannot be earlier than startDate.',
+      );
     }
 
-    const totalDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const totalDays =
+      Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
     if (totalDays > LeavesService.MAX_LEAVE_DAYS) {
       throw new BadRequestException(
@@ -66,7 +78,9 @@ export class LeavesService {
       );
     }
 
-    const backdatedByDays = Math.floor((Date.now() - start.getTime()) / (1000 * 60 * 60 * 24));
+    const backdatedByDays = Math.floor(
+      (Date.now() - start.getTime()) / (1000 * 60 * 60 * 24),
+    );
     if (backdatedByDays > LeavesService.MAX_BACKDATE_DAYS) {
       throw new BadRequestException(
         `startDate is ${backdatedByDays} days in the past. Leave cannot be applied for more than ${LeavesService.MAX_BACKDATE_DAYS} days retroactively.`,
@@ -75,7 +89,7 @@ export class LeavesService {
 
     const leave = this.leaveRepo.create({
       ...dto,
-      employee: { id: dto.employeeId } as any,
+      employee: { id: dto.employeeId },
       startDate: start,
       endDate: end,
       totalDays,
@@ -104,13 +118,17 @@ export class LeavesService {
   }
 
   async approve(id: string, approverId: string): Promise<Leave> {
-    const leave = await this.leaveRepo.findOne({ where: { id }, relations: { employee: { user: true } } });
+    const leave = await this.leaveRepo.findOne({
+      where: { id },
+      relations: { employee: { user: true } },
+    });
     if (!leave) throw new NotFoundException('Leave not found');
     leave.status = LeaveStatus.APPROVED;
     leave.approvedById = approverId;
     leave.decidedAt = new Date();
     const saved = await this.leaveRepo.save(leave);
-    if (leave.employee?.id) await this.cache.del(this.balanceKey(leave.employee.id));
+    if (leave.employee?.id)
+      await this.cache.del(this.balanceKey(leave.employee.id));
     void this.notify(
       leave,
       'Leave approved',
@@ -120,14 +138,18 @@ export class LeavesService {
   }
 
   async reject(id: string, reason: string): Promise<Leave> {
-    const leave = await this.leaveRepo.findOne({ where: { id }, relations: { employee: { user: true } } });
+    const leave = await this.leaveRepo.findOne({
+      where: { id },
+      relations: { employee: { user: true } },
+    });
     if (!leave) throw new NotFoundException('Leave not found');
     leave.status = LeaveStatus.REJECTED;
     leave.rejectionReason = reason;
     leave.decidedAt = new Date();
     leave.decisionNote = reason;
     const saved = await this.leaveRepo.save(leave);
-    if (leave.employee?.id) await this.cache.del(this.balanceKey(leave.employee.id));
+    if (leave.employee?.id)
+      await this.cache.del(this.balanceKey(leave.employee.id));
     void this.notify(
       leave,
       'Leave rejected',
@@ -142,29 +164,51 @@ export class LeavesService {
    * checked against the applicant unless the caller is privileged — otherwise
    * anyone could cancel a colleague's approved-in-waiting leave by id.
    */
-  async cancel(id: string, actor?: { privileged?: boolean; actorEmployeeId?: string }): Promise<Leave> {
-    const leave = await this.leaveRepo.findOne({ where: { id }, relations: { employee: true } });
+  async cancel(
+    id: string,
+    actor?: { privileged?: boolean; actorEmployeeId?: string },
+  ): Promise<Leave> {
+    const leave = await this.leaveRepo.findOne({
+      where: { id },
+      relations: { employee: true },
+    });
     if (!leave) throw new NotFoundException('Leave not found');
     if (!actor?.privileged && leave.employee?.id !== actor?.actorEmployeeId) {
-      throw new ForbiddenException('You can only cancel your own leave request.');
+      throw new ForbiddenException(
+        'You can only cancel your own leave request.',
+      );
     }
     if (leave.status !== LeaveStatus.PENDING) {
       throw new BadRequestException('Only pending leaves can be cancelled');
     }
     leave.status = LeaveStatus.CANCELLED;
     const saved = await this.leaveRepo.save(leave);
-    if (leave.employee?.id) await this.cache.del(this.balanceKey(leave.employee.id));
+    if (leave.employee?.id)
+      await this.cache.del(this.balanceKey(leave.employee.id));
     return saved;
   }
 
   /** Notify the employee who submitted the leave. Never breaks the approve/reject flow. */
-  private async notify(leave: Leave, title: string, body: string): Promise<void> {
+  private async notify(
+    leave: Leave,
+    title: string,
+    body: string,
+  ): Promise<void> {
     try {
       const user = leave.employee?.user;
       if (!user?.id) return;
-      await this.notifications.createForUser(user.id, title, body, NotificationType.LEAVE);
+      await this.notifications.createForUser(
+        user.id,
+        title,
+        body,
+        NotificationType.LEAVE,
+      );
       if (user.email) await this.mail.send(user.email, title, body);
-      if (user.fcmToken) await this.notifications.sendToDevice(user.fcmToken, title, body, { type: 'leave', leaveId: leave.id });
+      if (user.fcmToken)
+        await this.notifications.sendToDevice(user.fcmToken, title, body, {
+          type: 'leave',
+          leaveId: leave.id,
+        });
     } catch (err: any) {
       this.logger.error(`Failed to create leave notification: ${err?.message}`);
     }
@@ -173,23 +217,54 @@ export class LeavesService {
   /** Email the applicant a confirmation and alert HR/admin of the new request. Never breaks create(). */
   private async notifyApplied(leaveId: string): Promise<void> {
     try {
-      const leave = await this.leaveRepo.findOne({ where: { id: leaveId }, relations: { employee: { user: true } } });
+      const leave = await this.leaveRepo.findOne({
+        where: { id: leaveId },
+        relations: { employee: { user: true } },
+      });
       if (!leave?.employee) return;
       const range = `${this.fmtDate(leave.startDate)} to ${this.fmtDate(leave.endDate)}`;
-      const applicantName = `${leave.employee.firstName ?? ''} ${leave.employee.lastName ?? ''}`.trim() || 'An employee';
+      const applicantName =
+        `${leave.employee.firstName ?? ''} ${leave.employee.lastName ?? ''}`.trim() ||
+        'An employee';
 
       const applicantUser = leave.employee.user;
       const applicantSubject = 'Leave request submitted';
       const applicantBody = `Your ${leave.type} leave request (${range}, ${leave.totalDays} day(s)) has been submitted and is pending approval.`;
-      if (applicantUser?.email) await this.mail.send(applicantUser.email, applicantSubject, applicantBody);
-      if (applicantUser?.fcmToken) await this.notifications.sendToDevice(applicantUser.fcmToken, applicantSubject, applicantBody, { type: 'leave', leaveId: leave.id });
+      if (applicantUser?.email)
+        await this.mail.send(
+          applicantUser.email,
+          applicantSubject,
+          applicantBody,
+        );
+      if (applicantUser?.fcmToken)
+        await this.notifications.sendToDevice(
+          applicantUser.fcmToken,
+          applicantSubject,
+          applicantBody,
+          { type: 'leave', leaveId: leave.id },
+        );
 
-      const approvers = await this.users.findApprovers([UserRole.MANAGER, UserRole.HR, UserRole.ADMIN]);
+      const approvers = await this.users.findApprovers([
+        UserRole.MANAGER,
+        UserRole.HR,
+        UserRole.ADMIN,
+      ]);
       const approverSubject = 'New leave request pending approval';
       const approverBody = `${applicantName} applied for ${leave.type} leave (${range}, ${leave.totalDays} day(s)). Review it in the HR dashboard.`;
-      await Promise.all(approvers.map((a) => this.mail.send(a.email, approverSubject, approverBody)));
-      const approverTokens = approvers.map((a) => a.fcmToken).filter((t): t is string => !!t);
-      await this.notifications.sendToMultiple(approverTokens, approverSubject, approverBody, { type: 'leave', leaveId: leave.id });
+      await Promise.all(
+        approvers.map((a) =>
+          this.mail.send(a.email, approverSubject, approverBody),
+        ),
+      );
+      const approverTokens = approvers
+        .map((a) => a.fcmToken)
+        .filter((t): t is string => !!t);
+      await this.notifications.sendToMultiple(
+        approverTokens,
+        approverSubject,
+        approverBody,
+        { type: 'leave', leaveId: leave.id },
+      );
     } catch (err: any) {
       this.logger.error(`Failed to send leave-applied email: ${err?.message}`);
     }
@@ -200,7 +275,12 @@ export class LeavesService {
    * so approving/rejecting a leave immediately reflects in the balance).
    */
   private static readonly ALLOCATION: Record<string, number> = {
-    annual: 12, sick: 8, casual: 6, emergency: 3, maternity: 182, paternity: 15,
+    annual: 12,
+    sick: 8,
+    casual: 6,
+    emergency: 3,
+    maternity: 182,
+    paternity: 15,
   };
   private static readonly COUNTED = ['annual', 'sick', 'casual', 'emergency'];
 
@@ -208,7 +288,9 @@ export class LeavesService {
     const key = this.balanceKey(employeeId);
     const cached = await this.cache.get(key);
     if (cached) return cached;
-    const leaves = await this.leaveRepo.find({ where: { employee: { id: employeeId } } });
+    const leaves = await this.leaveRepo.find({
+      where: { employee: { id: employeeId } },
+    });
     const year = new Date().getFullYear();
     const acc: Record<string, { used: number; pending: number }> = {};
     for (const l of leaves) {
@@ -222,10 +304,18 @@ export class LeavesService {
       if (l.status === LeaveStatus.APPROVED) a.used += days;
       else if (l.status === LeaveStatus.PENDING) a.pending += days;
     }
-    const byType = Object.entries(LeavesService.ALLOCATION).map(([type, allocated]) => {
-      const a = acc[type] || { used: 0, pending: 0 };
-      return { type, allocated, used: a.used, pending: a.pending, remaining: Math.max(0, allocated - a.used) };
-    });
+    const byType = Object.entries(LeavesService.ALLOCATION).map(
+      ([type, allocated]) => {
+        const a = acc[type] || { used: 0, pending: 0 };
+        return {
+          type,
+          allocated,
+          used: a.used,
+          pending: a.pending,
+          remaining: Math.max(0, allocated - a.used),
+        };
+      },
+    );
     const totalRemaining = byType
       .filter((b) => LeavesService.COUNTED.includes(b.type))
       .reduce((s, b) => s + b.remaining, 0);

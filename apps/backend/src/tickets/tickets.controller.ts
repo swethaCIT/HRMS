@@ -1,5 +1,19 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { TicketsService } from './tickets.service';
 import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
@@ -27,7 +41,10 @@ export class TicketsController {
   @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
   @ApiOperation({ summary: 'All tickets (manager/HR/Admin)' })
   findAll(@Query('limit') limit?: string, @Query('offset') offset?: string) {
-    return this.ticketsService.findAll(limit ? +limit : undefined, offset ? +offset : undefined);
+    return this.ticketsService.findAll(
+      limit ? +limit : undefined,
+      offset ? +offset : undefined,
+    );
   }
 
   @Get('mine')
@@ -50,7 +67,10 @@ export class TicketsController {
 
   /** Only the raiser may withdraw their own ticket (or a manager/HR/Admin). */
   @Patch(':id/cancel')
-  @ApiOperation({ summary: 'Cancel a ticket', description: 'You can only cancel a ticket you raised.' })
+  @ApiOperation({
+    summary: 'Cancel a ticket',
+    description: 'You can only cancel a ticket you raised.',
+  })
   @ApiForbiddenResponse({ description: 'Not your ticket' })
   cancel(@Param('id') id: string, @CurrentUser() user: User) {
     return this.ticketsService.cancel(id, user);

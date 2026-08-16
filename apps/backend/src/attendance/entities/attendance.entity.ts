@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
 import { Employee } from '../../employees/entities/employee.entity';
 
 export enum AttendanceStatus {
@@ -36,7 +44,11 @@ export class Attendance {
   @Column({ type: 'timestamp', nullable: true })
   checkOut: Date;
 
-  @Column({ type: 'enum', enum: AttendanceStatus, default: AttendanceStatus.PRESENT })
+  @Column({
+    type: 'enum',
+    enum: AttendanceStatus,
+    default: AttendanceStatus.PRESENT,
+  })
   status: AttendanceStatus;
 
   /** Where the punch came from — ready for biometric machine / geofence integration later. */

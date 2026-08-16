@@ -77,7 +77,11 @@ function advance(date: Date, type: RecurrenceType, anchorDay: number): Date {
       // February) — clamp to that month's last day instead.
       d.setDate(1);
       d.setMonth(d.getMonth() + 1);
-      const daysInTargetMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      const daysInTargetMonth = new Date(
+        d.getFullYear(),
+        d.getMonth() + 1,
+        0,
+      ).getDate();
       d.setDate(Math.min(anchorDay, daysInTargetMonth));
       break;
     }

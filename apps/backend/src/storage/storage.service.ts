@@ -1,4 +1,8 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -35,7 +39,9 @@ export class StorageService {
           'Add the service role key from Dashboard → Settings → API.',
       );
     } else {
-      this.logger.warn('Supabase Storage not configured — file uploads are disabled');
+      this.logger.warn(
+        'Supabase Storage not configured — file uploads are disabled',
+      );
     }
   }
 
@@ -64,7 +70,11 @@ export class StorageService {
    * short-lived signed URL at read time (see `getSignedUrl`), so access stays
    * tied to being logged in and expires on its own.
    */
-  async uploadFile(path: string, file: Buffer, mimeType: string): Promise<string> {
+  async uploadFile(
+    path: string,
+    file: Buffer,
+    mimeType: string,
+  ): Promise<string> {
     const { data, error } = await this.client()
       .storage.from(this.bucket)
       .upload(path, file, { contentType: mimeType, upsert: true });
@@ -84,7 +94,11 @@ export class StorageService {
   private describe(error: { message?: string }, action: string): Error {
     const raw = error?.message ?? 'unknown error';
 
-    if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|certificate|self.signed/i.test(raw)) {
+    if (
+      /fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|certificate|self.signed/i.test(
+        raw,
+      )
+    ) {
       this.logger.error(
         `${action} could not reach Supabase Storage (${raw}). If this network intercepts TLS, ` +
           'point NODE_EXTRA_CA_CERTS at the proxy root CA so Node trusts the chain.',
@@ -96,7 +110,9 @@ export class StorageService {
 
     if (/bucket not found|not found/i.test(raw)) {
       this.logger.error(`${action} failed: bucket "${this.bucket}" not found`);
-      return new ServiceUnavailableException(`Storage bucket "${this.bucket}" does not exist.`);
+      return new ServiceUnavailableException(
+        `Storage bucket "${this.bucket}" does not exist.`,
+      );
     }
 
     this.logger.error(`${action} failed: ${raw}`);
@@ -105,7 +121,9 @@ export class StorageService {
 
   async deleteFile(path: string): Promise<void> {
     if (!this.supabase) return; // nothing was ever uploaded
-    const { error } = await this.supabase.storage.from(this.bucket).remove([path]);
+    const { error } = await this.supabase.storage
+      .from(this.bucket)
+      .remove([path]);
     if (error) this.logger.error(`Delete failed: ${error.message}`);
   }
 
@@ -124,7 +142,10 @@ export class StorageService {
    * throws: a file that can't be signed simply has no link, which is better
    * than failing the whole list.
    */
-  async getSignedUrls(paths: string[], expiresInSeconds = 3600): Promise<Map<string, string>> {
+  async getSignedUrls(
+    paths: string[],
+    expiresInSeconds = 3600,
+  ): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     const unique = [...new Set(paths.filter(Boolean))];
     if (!unique.length || !this.supabase) return out;

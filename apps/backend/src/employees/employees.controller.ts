@@ -9,7 +9,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { EmployeesService } from './employees.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
@@ -36,7 +41,9 @@ export class EmployeesController {
   @Post()
   @Roles(UserRole.HR, UserRole.ADMIN)
   @ApiOperation({ summary: 'Create an employee record (HR/Admin)' })
-  @ApiForbiddenResponse({ description: 'Only HR and Admin may create employee records' })
+  @ApiForbiddenResponse({
+    description: 'Only HR and Admin may create employee records',
+  })
   create(@Body() dto: CreateEmployeeDto) {
     return this.employeesService.create(dto);
   }
@@ -49,7 +56,10 @@ export class EmployeesController {
    * personal email and emergency contact. See employee-visibility.ts.
    */
   @Get()
-  @ApiOperation({ summary: 'People directory. HR/Admin see full records; others see directory fields only' })
+  @ApiOperation({
+    summary:
+      'People directory. HR/Admin see full records; others see directory fields only',
+  })
   async findAll(
     @CurrentUser() user: User,
     @Query('limit') limit?: string,
@@ -72,15 +82,22 @@ export class EmployeesController {
   @Patch(':id')
   @Roles(UserRole.HR, UserRole.ADMIN)
   @ApiOperation({ summary: 'Update an employee record (HR/Admin)' })
-  @ApiForbiddenResponse({ description: 'Only HR and Admin may edit employee records' })
+  @ApiForbiddenResponse({
+    description: 'Only HR and Admin may edit employee records',
+  })
   update(@Param('id') id: string, @Body() dto: UpdateEmployeeDto) {
     return this.employeesService.update(id, dto);
   }
 
   @Delete(':id')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Delete an employee record (Admin only)', description: 'This is a hard delete and cannot be undone.' })
-  @ApiForbiddenResponse({ description: 'Only Admin may delete employee records' })
+  @ApiOperation({
+    summary: 'Delete an employee record (Admin only)',
+    description: 'This is a hard delete and cannot be undone.',
+  })
+  @ApiForbiddenResponse({
+    description: 'Only Admin may delete employee records',
+  })
   remove(@Param('id') id: string) {
     return this.employeesService.remove(id);
   }

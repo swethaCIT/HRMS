@@ -1,4 +1,10 @@
-import { Controller, ForbiddenException, Headers, Post, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Headers,
+  Post,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -67,7 +73,9 @@ export class JobsController {
     ]);
 
     const describe = (r: PromiseSettledResult<unknown>) =>
-      r.status === 'fulfilled' ? 'ok' : `failed: ${(r.reason as Error)?.message ?? 'unknown'}`;
+      r.status === 'fulfilled'
+        ? 'ok'
+        : `failed: ${(r.reason as Error)?.message ?? 'unknown'}`;
 
     return {
       ranAt: new Date().toISOString(),

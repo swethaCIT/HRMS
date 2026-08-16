@@ -17,8 +17,11 @@ export class MailService {
 
   constructor(private readonly config: ConfigService) {
     const host = config.get<string>('SMTP_HOST');
-    const user = config.get<string>('SMTP_USER') || config.get<string>('GMAIL_USER');
-    const pass = config.get<string>('SMTP_PASS') || config.get<string>('GMAIL_APP_PASSWORD');
+    const user =
+      config.get<string>('SMTP_USER') || config.get<string>('GMAIL_USER');
+    const pass =
+      config.get<string>('SMTP_PASS') ||
+      config.get<string>('GMAIL_APP_PASSWORD');
     this.from = config.get<string>('MAIL_FROM') || user || 'no-reply@hrms.app';
 
     if (user && pass) {
@@ -28,23 +31,46 @@ export class MailService {
       // for one event (applicant + every approver).
       const pool = { pool: true, maxConnections: 3, maxMessages: 100 };
       this.transporter = host
-        ? nodemailer.createTransport({ host, port: config.get<number>('SMTP_PORT', 587), secure: false, auth: { user, pass }, ...pool })
-        : nodemailer.createTransport({ service: 'gmail', auth: { user, pass }, ...pool }); // Gmail App Password
+        ? nodemailer.createTransport({
+            host,
+            port: config.get<number>('SMTP_PORT', 587),
+            secure: false,
+            auth: { user, pass },
+            ...pool,
+          })
+        : nodemailer.createTransport({
+            service: 'gmail',
+            auth: { user, pass },
+            ...pool,
+          }); // Gmail App Password
       this.live = true;
       this.logger.log(`Mail configured (${host || 'gmail'})`);
     } else {
       this.live = false;
-      this.logger.warn('Mail not configured — running in DEV mode (emails are logged, not sent)');
+      this.logger.warn(
+        'Mail not configured — running in DEV mode (emails are logged, not sent)',
+      );
     }
   }
 
-  async send(to: string, subject: string, body: string): Promise<{ delivered: boolean }> {
+  async send(
+    to: string,
+    subject: string,
+    body: string,
+  ): Promise<{ delivered: boolean }> {
     if (!this.transporter) {
-      this.logger.warn(`\n────── DEV EMAIL ──────\nTo: ${to}\nSubject: ${subject}\n${body}\n───────────────────────`);
+      this.logger.warn(
+        `\n────── DEV EMAIL ──────\nTo: ${to}\nSubject: ${subject}\n${body}\n───────────────────────`,
+      );
       return { delivered: false };
     }
     try {
-      await this.transporter.sendMail({ from: this.from, to, subject, text: body });
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject,
+        text: body,
+      });
       return { delivered: true };
     } catch (e: any) {
       this.logger.error(`Email to ${to} failed: ${e.message}`);

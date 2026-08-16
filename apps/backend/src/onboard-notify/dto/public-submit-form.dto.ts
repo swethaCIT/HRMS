@@ -29,7 +29,9 @@ export class PublicSubmitFormDto {
   @IsObject()
   bankDetails: Record<string, any>;
 
-  @ApiPropertyOptional({ description: 'Experienced-hire only; omitted/ignored for freshers.' })
+  @ApiPropertyOptional({
+    description: 'Experienced-hire only; omitted/ignored for freshers.',
+  })
   @IsOptional()
   @IsObject()
   employmentHistory?: Record<string, any>;

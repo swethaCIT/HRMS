@@ -11,9 +11,15 @@ export class NotificationTemplatesService {
     private readonly templateRepo: Repository<NotificationTemplate>,
   ) {}
 
-  async render(key: string, vars: Record<string, string>): Promise<{ subject: string; body: string }> {
+  async render(
+    key: string,
+    vars: Record<string, string>,
+  ): Promise<{ subject: string; body: string }> {
     const template = await this.templateRepo.findOne({ where: { key } });
-    if (!template) throw new NotFoundException(`Notification template "${key}" is not configured`);
+    if (!template)
+      throw new NotFoundException(
+        `Notification template "${key}" is not configured`,
+      );
     return {
       subject: renderTemplate(template.subject, vars),
       body: renderTemplate(template.body, vars),

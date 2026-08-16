@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Payroll, PayrollStatus } from './entities/payroll.entity';
@@ -11,14 +15,19 @@ export class PayrollService {
     private readonly payrollRepo: Repository<Payroll>,
   ) {}
 
-  async generate(employeeId: string, month: number, year: number, basicSalary: number): Promise<Payroll> {
+  async generate(
+    employeeId: string,
+    month: number,
+    year: number,
+    basicSalary: number,
+  ): Promise<Payroll> {
     const allowances = basicSalary * 0.2;
     const deductions = basicSalary * 0.05;
     const tax = (basicSalary + allowances - deductions) * 0.1;
     const netSalary = basicSalary + allowances - deductions - tax;
 
     const payroll = this.payrollRepo.create({
-      employee: { id: employeeId } as any,
+      employee: { id: employeeId },
       month,
       year,
       basicSalary,

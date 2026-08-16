@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, Inject, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  Inject,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -77,23 +83,39 @@ export class TicketsService {
     const key = this.mineKey(userId);
     const cached = await this.cache.get<Ticket[]>(key);
     if (cached) return cached;
-    const rows = await this.ticketRepo.find({ where: { createdById: userId }, order: { createdAt: 'DESC' } });
+    const rows = await this.ticketRepo.find({
+      where: { createdById: userId },
+      order: { createdAt: 'DESC' },
+    });
     await this.cache.set(key, rows, 10_000);
     return rows;
   }
 
-  private async setApproval(id: string, approval: string, status?: string): Promise<Ticket> {
+  private async setApproval(
+    id: string,
+    approval: string,
+    status?: string,
+  ): Promise<Ticket> {
     const ticket = await this.ticketRepo.findOne({ where: { id } });
     if (!ticket) throw new NotFoundException('Ticket not found');
     ticket.approval = approval;
     if (status) ticket.status = status;
     ticket.decidedAt = new Date();
     const saved = await this.ticketRepo.save(ticket);
-    if (ticket.createdById) await this.cache.del(this.mineKey(ticket.createdById));
+    if (ticket.createdById)
+      await this.cache.del(this.mineKey(ticket.createdById));
     if (approval === 'Approved') {
-      void this.notify(ticket, 'Ticket approved', `Your ticket ${ticket.ticketId} — "${ticket.subject}" has been approved.`);
+      void this.notify(
+        ticket,
+        'Ticket approved',
+        `Your ticket ${ticket.ticketId} — "${ticket.subject}" has been approved.`,
+      );
     } else if (approval === 'Rejected') {
-      void this.notify(ticket, 'Ticket rejected', `Your ticket ${ticket.ticketId} — "${ticket.subject}" has been rejected.`);
+      void this.notify(
+        ticket,
+        'Ticket rejected',
+        `Your ticket ${ticket.ticketId} — "${ticket.subject}" has been rejected.`,
+      );
     }
     return saved;
   }
@@ -107,33 +129,74 @@ export class TicketsService {
   }
 
   /** Notify the user who created the ticket. Never breaks the approve/reject flow. */
-  private async notify(ticket: Ticket, title: string, body: string): Promise<void> {
+  private async notify(
+    ticket: Ticket,
+    title: string,
+    body: string,
+  ): Promise<void> {
     try {
       if (!ticket.createdById) return;
-      await this.notifications.createForUser(ticket.createdById, title, body, NotificationType.TICKET);
-      const creator = await this.users.findOne(ticket.createdById).catch(() => null);
+      await this.notifications.createForUser(
+        ticket.createdById,
+        title,
+        body,
+        NotificationType.TICKET,
+      );
+      const creator = await this.users
+        .findOne(ticket.createdById)
+        .catch(() => null);
       if (creator?.email) await this.mail.send(creator.email, title, body);
-      if (creator?.fcmToken) await this.notifications.sendToDevice(creator.fcmToken, title, body, { type: 'ticket', ticketId: ticket.id });
+      if (creator?.fcmToken)
+        await this.notifications.sendToDevice(creator.fcmToken, title, body, {
+          type: 'ticket',
+          ticketId: ticket.id,
+        });
     } catch (err: any) {
-      this.logger.error(`Failed to create ticket notification: ${err?.message}`);
+      this.logger.error(
+        `Failed to create ticket notification: ${err?.message}`,
+      );
     }
   }
 
   /** Email the submitter a confirmation and alert HR/admin of the new ticket. Never breaks create(). */
   private async notifyRaised(ticket: Ticket): Promise<void> {
     try {
-      const creator = await this.users.findOne(ticket.createdById).catch(() => null);
+      const creator = await this.users
+        .findOne(ticket.createdById)
+        .catch(() => null);
       const applicantSubject = 'Ticket submitted';
       const applicantBody = `Your ticket ${ticket.ticketId} — "${ticket.subject}" has been submitted and is pending approval.`;
-      if (creator?.email) await this.mail.send(creator.email, applicantSubject, applicantBody);
-      if (creator?.fcmToken) await this.notifications.sendToDevice(creator.fcmToken, applicantSubject, applicantBody, { type: 'ticket', ticketId: ticket.id });
+      if (creator?.email)
+        await this.mail.send(creator.email, applicantSubject, applicantBody);
+      if (creator?.fcmToken)
+        await this.notifications.sendToDevice(
+          creator.fcmToken,
+          applicantSubject,
+          applicantBody,
+          { type: 'ticket', ticketId: ticket.id },
+        );
 
-      const approvers = await this.users.findApprovers([UserRole.MANAGER, UserRole.HR, UserRole.ADMIN]);
+      const approvers = await this.users.findApprovers([
+        UserRole.MANAGER,
+        UserRole.HR,
+        UserRole.ADMIN,
+      ]);
       const approverSubject = 'New ticket pending approval';
       const approverBody = `${creator?.email ?? 'An employee'} raised ticket ${ticket.ticketId} — "${ticket.subject}" (${ticket.priority} priority). Review it in the HR dashboard.`;
-      await Promise.all(approvers.map((a) => this.mail.send(a.email, approverSubject, approverBody)));
-      const approverTokens = approvers.map((a) => a.fcmToken).filter((t): t is string => !!t);
-      await this.notifications.sendToMultiple(approverTokens, approverSubject, approverBody, { type: 'ticket', ticketId: ticket.id });
+      await Promise.all(
+        approvers.map((a) =>
+          this.mail.send(a.email, approverSubject, approverBody),
+        ),
+      );
+      const approverTokens = approvers
+        .map((a) => a.fcmToken)
+        .filter((t): t is string => !!t);
+      await this.notifications.sendToMultiple(
+        approverTokens,
+        approverSubject,
+        approverBody,
+        { type: 'ticket', ticketId: ticket.id },
+      );
     } catch (err: any) {
       this.logger.error(`Failed to send ticket-raised email: ${err?.message}`);
     }
@@ -144,16 +207,21 @@ export class TicketsService {
    * manager/HR/Admin — otherwise any employee could close a colleague's open
    * ticket just by knowing its id.
    */
-  async cancel(id: string, actor?: { id: string; role?: string }): Promise<Ticket> {
+  async cancel(
+    id: string,
+    actor?: { id: string; role?: string },
+  ): Promise<Ticket> {
     const ticket = await this.ticketRepo.findOne({ where: { id } });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    const privileged = !!actor?.role && ['admin', 'hr', 'manager'].includes(actor.role);
+    const privileged =
+      !!actor?.role && ['admin', 'hr', 'manager'].includes(actor.role);
     if (!privileged && ticket.createdById !== actor?.id) {
       throw new ForbiddenException('You can only cancel a ticket you raised.');
     }
     ticket.status = 'Cancelled';
     const saved = await this.ticketRepo.save(ticket);
-    if (ticket.createdById) await this.cache.del(this.mineKey(ticket.createdById));
+    if (ticket.createdById)
+      await this.cache.del(this.mineKey(ticket.createdById));
     return saved;
   }
 
@@ -162,7 +230,8 @@ export class TicketsService {
     if (!ticket) throw new NotFoundException('Ticket not found');
     ticket.status = status;
     const saved = await this.ticketRepo.save(ticket);
-    if (ticket.createdById) await this.cache.del(this.mineKey(ticket.createdById));
+    if (ticket.createdById)
+      await this.cache.del(this.mineKey(ticket.createdById));
     return saved;
   }
 }

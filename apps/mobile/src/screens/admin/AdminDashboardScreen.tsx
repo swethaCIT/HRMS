@@ -105,6 +105,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
     { l: 'Insights', sub: 'Analytics', icon: 'bar-chart', go: 'Insights', fg: T.amber.solid, bg: T.amber.bg },
     { l: 'Team Calendar', sub: 'Meetings', icon: 'calendar', go: 'TeamCalendar', fg: T.purple.solid, bg: T.purple.bg },
     { l: 'Onboard Notify', sub: 'Pre-onboarding', icon: 'file-text', go: 'OnboardNotifyList', fg: T.primary, bg: '#EEF2FF' },
+    { l: 'Employees', sub: 'Position & pay', icon: 'briefcase', go: 'EmployeeAdmin', fg: T.green.solid, bg: T.green.bg },
   ];
 
   return (

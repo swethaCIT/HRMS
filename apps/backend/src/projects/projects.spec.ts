@@ -10,7 +10,11 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Project } from './entities/project.entity';
 import { ProjectTeam, ProjectTeamMember } from './entities/project-team.entity';
 import { Sprint, SprintStatus } from './entities/sprint.entity';
-import { WorkItem, WorkItemState, WorkItemType } from './entities/work-item.entity';
+import {
+  WorkItem,
+  WorkItemState,
+  WorkItemType,
+} from './entities/work-item.entity';
 import { WorkLog } from './entities/work-log.entity';
 import { ProjectActivity } from './entities/project-activity.entity';
 import { Employee } from '../employees/entities/employee.entity';
@@ -31,15 +35,25 @@ function repo(rows: any[] = []) {
   const matches = (row: any, where: any): boolean =>
     Object.entries(where ?? {}).every(([k, v]) => {
       // `In([...])` and friends arrive as FindOperator instances.
-      if (v instanceof FindOperator) return ([] as any[]).concat((v as any).value).includes(row[k]);
-      if (v && typeof v === 'object' && 'id' in (v as any)) return row[k]?.id === (v as any).id;
+      if (v instanceof FindOperator)
+        return ([] as any[]).concat((v as any).value).includes(row[k]);
+      if (v && typeof v === 'object' && 'id' in (v as any))
+        return row[k]?.id === (v as any).id;
       return row[k] === v;
     });
   return {
     rows,
-    find: jest.fn(async (opts: any = {}) => rows.filter((r) => matches(r, opts.where))),
-    findOne: jest.fn(async (opts: any = {}) => rows.find((r) => matches(r, opts.where)) ?? null),
-    count: jest.fn(async (opts: any = {}) => rows.filter((r) => matches(r, opts.where)).length),
+    find: jest.fn(async (opts: any = {}) =>
+      rows.filter((r) => matches(r, opts.where)),
+    ),
+    findOne: jest.fn(
+      async (opts: any = {}) =>
+        rows.find((r) => matches(r, opts.where)) ?? null,
+    ),
+    count: jest.fn(
+      async (opts: any = {}) =>
+        rows.filter((r) => matches(r, opts.where)).length,
+    ),
     create: jest.fn((data: any) => ({ ...data })),
     save: jest.fn(async (data: any) => {
       const list = Array.isArray(data) ? data : [data];
@@ -78,7 +92,13 @@ const item = (over: Record<string, any> = {}): any => ({
 });
 
 async function build(rows: {
-  projects?: any[]; teams?: any[]; members?: any[]; sprints?: any[]; items?: any[]; logs?: any[]; employees?: any[];
+  projects?: any[];
+  teams?: any[];
+  members?: any[];
+  sprints?: any[];
+  items?: any[];
+  logs?: any[];
+  employees?: any[];
 }) {
   const repos = {
     projects: repo(rows.projects ?? []),
@@ -92,18 +112,38 @@ async function build(rows: {
   };
   const moduleRef = await Test.createTestingModule({
     providers: [
-      ActivityService, ProjectsService, SprintsService, WorkItemsService, ReportsService,
-      { provide: getRepositoryToken(ProjectActivity), useValue: repos.activity },
+      ActivityService,
+      ProjectsService,
+      SprintsService,
+      WorkItemsService,
+      ReportsService,
+      {
+        provide: getRepositoryToken(ProjectActivity),
+        useValue: repos.activity,
+      },
       { provide: getRepositoryToken(Project), useValue: repos.projects },
       { provide: getRepositoryToken(ProjectTeam), useValue: repos.teams },
-      { provide: getRepositoryToken(ProjectTeamMember), useValue: repos.members },
+      {
+        provide: getRepositoryToken(ProjectTeamMember),
+        useValue: repos.members,
+      },
       { provide: getRepositoryToken(Sprint), useValue: repos.sprints },
       { provide: getRepositoryToken(WorkItem), useValue: repos.items },
       { provide: getRepositoryToken(WorkLog), useValue: repos.logs },
       { provide: getRepositoryToken(Employee), useValue: repos.employees },
-      { provide: NotificationsService, useValue: { createForUser: jest.fn(), sendToDevice: jest.fn(), sendToMultiple: jest.fn() } },
+      {
+        provide: NotificationsService,
+        useValue: {
+          createForUser: jest.fn(),
+          sendToDevice: jest.fn(),
+          sendToMultiple: jest.fn(),
+        },
+      },
       { provide: MailService, useValue: { send: jest.fn() } },
-      { provide: CACHE_MANAGER, useValue: { get: jest.fn(), set: jest.fn(), del: jest.fn() } },
+      {
+        provide: CACHE_MANAGER,
+        useValue: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
+      },
     ],
   }).compile();
 
@@ -117,7 +157,12 @@ async function build(rows: {
 }
 
 const SPRINT = {
-  id: 's1', projectId: 'p1', name: 'Sprint 1', startDate: iso(-6), endDate: iso(7), status: SprintStatus.CURRENT,
+  id: 's1',
+  projectId: 'p1',
+  name: 'Sprint 1',
+  startDate: iso(-6),
+  endDate: iso(7),
+  status: SprintStatus.CURRENT,
 };
 
 describe('SprintsService.burndown', () => {
@@ -125,9 +170,26 @@ describe('SprintsService.burndown', () => {
     const { sprints } = await build({
       sprints: [SPRINT],
       items: [
-        item({ id: 'a', originalEstimate: 10, state: WorkItemState.CLOSED, closedAt: day(-4), remainingWork: 0 }),
-        item({ id: 'b', originalEstimate: 10, state: WorkItemState.CLOSED, closedAt: day(-2), remainingWork: 0 }),
-        item({ id: 'c', originalEstimate: 10, state: WorkItemState.ACTIVE, remainingWork: 10 }),
+        item({
+          id: 'a',
+          originalEstimate: 10,
+          state: WorkItemState.CLOSED,
+          closedAt: day(-4),
+          remainingWork: 0,
+        }),
+        item({
+          id: 'b',
+          originalEstimate: 10,
+          state: WorkItemState.CLOSED,
+          closedAt: day(-2),
+          remainingWork: 0,
+        }),
+        item({
+          id: 'c',
+          originalEstimate: 10,
+          state: WorkItemState.ACTIVE,
+          remainingWork: 10,
+        }),
       ],
     });
 
@@ -151,11 +213,17 @@ describe('SprintsService.burndown', () => {
   it('falls back to story points, then to a per-item count, when hours are absent', async () => {
     const points = await build({
       sprints: [SPRINT],
-      items: [item({ id: 'a', storyPoints: 5 }), item({ id: 'b', storyPoints: 3 })],
+      items: [
+        item({ id: 'a', storyPoints: 5 }),
+        item({ id: 'b', storyPoints: 3 }),
+      ],
     });
     expect((await points.sprints.burndown('s1')).unit).toBe('points');
 
-    const bare = await build({ sprints: [SPRINT], items: [item({ id: 'a' }), item({ id: 'b' })] });
+    const bare = await build({
+      sprints: [SPRINT],
+      items: [item({ id: 'a' }), item({ id: 'b' })],
+    });
     const burn = await bare.sprints.burndown('s1');
     expect(burn.unit).toBe('items');
     expect(burn.total).toBe(2);
@@ -167,7 +235,12 @@ describe('SprintsService.burndown', () => {
       items: [
         item({ id: 'a', teamId: 't1', originalEstimate: 8 }),
         item({ id: 'b', teamId: 't2', originalEstimate: 8 }),
-        item({ id: 'c', teamId: 't1', originalEstimate: 8, state: WorkItemState.REMOVED }),
+        item({
+          id: 'c',
+          teamId: 't1',
+          originalEstimate: 8,
+          state: WorkItemState.REMOVED,
+        }),
       ],
     });
 
@@ -181,10 +254,36 @@ describe('WorkItemsService', () => {
     const { items } = await build({
       items: [
         item({ id: 'epic', seq: 1, type: WorkItemType.EPIC, parentId: null }),
-        item({ id: 'feat', seq: 2, type: WorkItemType.FEATURE, parentId: 'epic' }),
-        item({ id: 'story', seq: 3, type: WorkItemType.USER_STORY, parentId: 'feat', storyPoints: 5 }),
-        item({ id: 'task1', seq: 4, parentId: 'story', originalEstimate: 8, completedWork: 8, remainingWork: 0, state: WorkItemState.CLOSED }),
-        item({ id: 'task2', seq: 5, parentId: 'story', originalEstimate: 4, completedWork: 1, remainingWork: 3 }),
+        item({
+          id: 'feat',
+          seq: 2,
+          type: WorkItemType.FEATURE,
+          parentId: 'epic',
+        }),
+        item({
+          id: 'story',
+          seq: 3,
+          type: WorkItemType.USER_STORY,
+          parentId: 'feat',
+          storyPoints: 5,
+        }),
+        item({
+          id: 'task1',
+          seq: 4,
+          parentId: 'story',
+          originalEstimate: 8,
+          completedWork: 8,
+          remainingWork: 0,
+          state: WorkItemState.CLOSED,
+        }),
+        item({
+          id: 'task2',
+          seq: 5,
+          parentId: 'story',
+          originalEstimate: 4,
+          completedWork: 1,
+          remainingWork: 3,
+        }),
       ],
     });
 
@@ -193,7 +292,7 @@ describe('WorkItemsService', () => {
 
     const epic = tree[0];
     expect(epic.id).toBe('epic');
-    expect(epic.rollup.total).toBe(5);   // itself + 4 descendants
+    expect(epic.rollup.total).toBe(5); // itself + 4 descendants
     expect(epic.rollup.closed).toBe(1);
     expect(epic.rollup.estimated).toBe(12);
     expect(epic.rollup.completed).toBe(9);
@@ -209,7 +308,12 @@ describe('WorkItemsService', () => {
     });
 
     await expect(
-      items.create({ projectId: 'p1', type: WorkItemType.EPIC, title: 'Nope', parentId: 'task' } as any),
+      items.create({
+        projectId: 'p1',
+        type: WorkItemType.EPIC,
+        title: 'Nope',
+        parentId: 'task',
+      } as any),
     ).rejects.toThrow(/cannot contain/i);
   });
 
@@ -220,8 +324,11 @@ describe('WorkItemsService', () => {
     });
 
     const created: any = await items.create({
-      projectId: 'p1', type: WorkItemType.TASK, title: 'New task', originalEstimate: 6,
-    } as any);
+      projectId: 'p1',
+      type: WorkItemType.TASK,
+      title: 'New task',
+      originalEstimate: 6,
+    });
 
     expect(created.seq).toBe(8);
     expect(created.remainingWork).toBe(6);
@@ -232,16 +339,27 @@ describe('WorkItemsService', () => {
   it('stamps timestamps and zeroes remaining work when an item closes', async () => {
     const { items } = await build({
       projects: [{ id: 'p1', key: 'ATLAS', name: 'Atlas' }],
-      items: [item({ id: 'wi', originalEstimate: 8, remainingWork: 8, state: WorkItemState.NEW })],
+      items: [
+        item({
+          id: 'wi',
+          originalEstimate: 8,
+          remainingWork: 8,
+          state: WorkItemState.NEW,
+        }),
+      ],
     });
 
-    const closed: any = await items.setState('wi', { state: WorkItemState.CLOSED } as any);
+    const closed: any = await items.setState('wi', {
+      state: WorkItemState.CLOSED,
+    });
     expect(closed.closedAt).toBeInstanceOf(Date);
     expect(closed.activatedAt).toBeInstanceOf(Date);
     expect(closed.remainingWork).toBe(0);
 
     // Re-opening clears the finish stamps and restores the outstanding work.
-    const reopened: any = await items.setState('wi', { state: WorkItemState.ACTIVE } as any);
+    const reopened: any = await items.setState('wi', {
+      state: WorkItemState.ACTIVE,
+    });
     expect(reopened.closedAt).toBeNull();
     expect(reopened.remainingWork).toBe(8);
   });
@@ -249,10 +367,24 @@ describe('WorkItemsService', () => {
   it('logging work moves a new item to active and shifts remaining into completed', async () => {
     const { items, repos } = await build({
       projects: [{ id: 'p1', key: 'ATLAS', name: 'Atlas' }],
-      items: [item({ id: 'wi', originalEstimate: 8, remainingWork: 8, assigneeId: 'e1' })],
+      items: [
+        item({
+          id: 'wi',
+          originalEstimate: 8,
+          remainingWork: 8,
+          assigneeId: 'e1',
+        }),
+      ],
     });
 
-    const { item: updated } = await items.logWork('wi', { hours: 3 } as any, { employeeId: 'e1', name: 'Rahul' });
+    const { item: updated } = await items.logWork(
+      'wi',
+      { hours: 3 },
+      {
+        employeeId: 'e1',
+        name: 'Rahul',
+      },
+    );
 
     expect(updated.completedWork).toBe(3);
     expect(updated.remainingWork).toBe(5);
@@ -266,21 +398,76 @@ describe('ReportsService', () => {
   it('reports project health, effort and per-person contribution', async () => {
     const { reports } = await build({
       projects: [{ id: 'p1', key: 'ATLAS', name: 'Atlas' }],
-      teams: [{ id: 't1', projectId: 'p1', name: 'Core', managerName: 'Arjun' }],
-      members: [{ id: 'm1', teamId: 't1', projectId: 'p1', employeeId: 'e1', name: 'Rahul', role: 'Developer' }],
+      teams: [
+        { id: 't1', projectId: 'p1', name: 'Core', managerName: 'Arjun' },
+      ],
+      members: [
+        {
+          id: 'm1',
+          teamId: 't1',
+          projectId: 'p1',
+          employeeId: 'e1',
+          name: 'Rahul',
+          role: 'Developer',
+        },
+      ],
       sprints: [SPRINT],
       items: [
         item({
-          id: 'a', assigneeId: 'e1', assigneeName: 'Rahul', originalEstimate: 10, completedWork: 10, remainingWork: 0,
-          state: WorkItemState.CLOSED, activatedAt: day(-5), closedAt: day(-3), targetDate: iso(-2), storyPoints: 5,
+          id: 'a',
+          assigneeId: 'e1',
+          assigneeName: 'Rahul',
+          originalEstimate: 10,
+          completedWork: 10,
+          remainingWork: 0,
+          state: WorkItemState.CLOSED,
+          activatedAt: day(-5),
+          closedAt: day(-3),
+          targetDate: iso(-2),
+          storyPoints: 5,
         }),
-        item({ id: 'b', assigneeId: 'e1', assigneeName: 'Rahul', originalEstimate: 6, completedWork: 2, remainingWork: 4, state: WorkItemState.ACTIVE }),
-        item({ id: 'c', type: WorkItemType.BUG, state: WorkItemState.NEW, originalEstimate: 2, remainingWork: 2 }),
-        item({ id: 'd', state: WorkItemState.REMOVED, originalEstimate: 99, remainingWork: 99 }),
+        item({
+          id: 'b',
+          assigneeId: 'e1',
+          assigneeName: 'Rahul',
+          originalEstimate: 6,
+          completedWork: 2,
+          remainingWork: 4,
+          state: WorkItemState.ACTIVE,
+        }),
+        item({
+          id: 'c',
+          type: WorkItemType.BUG,
+          state: WorkItemState.NEW,
+          originalEstimate: 2,
+          remainingWork: 2,
+        }),
+        item({
+          id: 'd',
+          state: WorkItemState.REMOVED,
+          originalEstimate: 99,
+          remainingWork: 99,
+        }),
       ],
       logs: [
-        { id: 'l1', workItemId: 'a', projectId: 'p1', employeeId: 'e1', employeeName: 'Rahul', hours: 6, date: day(-4) },
-        { id: 'l2', workItemId: 'b', projectId: 'p1', employeeId: 'e1', employeeName: 'Rahul', hours: 2, date: day(-1) },
+        {
+          id: 'l1',
+          workItemId: 'a',
+          projectId: 'p1',
+          employeeId: 'e1',
+          employeeName: 'Rahul',
+          hours: 6,
+          date: day(-4),
+        },
+        {
+          id: 'l2',
+          workItemId: 'b',
+          projectId: 'p1',
+          employeeId: 'e1',
+          employeeName: 'Rahul',
+          hours: 2,
+          date: day(-1),
+        },
       ],
     });
 
@@ -291,17 +478,32 @@ describe('ReportsService', () => {
     expect(report.summary.closed).toBe(1);
     expect(report.summary.progress).toBe(33);
     expect(report.summary.bugsOpen).toBe(1);
-    expect(report.summary.onTimePct).toBe(100);   // closed 3 days ago, due 2 days ago
+    expect(report.summary.onTimePct).toBe(100); // closed 3 days ago, due 2 days ago
     expect(report.summary.avgCycleDays).toBe(2);
-    expect(report.effort).toMatchObject({ estimated: 18, completed: 12, remaining: 6, logged: 8 });
+    expect(report.effort).toMatchObject({
+      estimated: 18,
+      completed: 12,
+      remaining: 6,
+      logged: 8,
+    });
     expect(report.weeklyEffort).toHaveLength(8);
-    expect(report.byTeam[0]).toMatchObject({ name: 'Core', itemsTotal: 3, itemsClosed: 1 });
+    expect(report.byTeam[0]).toMatchObject({
+      name: 'Core',
+      itemsTotal: 3,
+      itemsClosed: 1,
+    });
 
     const { members } = await reports.memberReports('p1');
     const rahul = members.find((m) => m.employeeId === 'e1')!;
     expect(rahul).toMatchObject({
-      name: 'Rahul', assigned: 2, closed: 1, active: 1, hoursLogged: 8,
-      effortSharePct: 100, completionPct: 50, storyPoints: 5,
+      name: 'Rahul',
+      assigned: 2,
+      closed: 1,
+      active: 1,
+      hoursLogged: 8,
+      effortSharePct: 100,
+      completionPct: 50,
+      storyPoints: 5,
     });
     expect(rahul.daysEngaged).toBe(2);
     expect(rahul.avgHoursPerDay).toBe(4);
@@ -316,22 +518,39 @@ describe('Audit trail', () => {
     });
 
     const created: any = await items.create(
-      { projectId: 'p1', type: WorkItemType.TASK, title: 'Ship it' } as any,
+      { projectId: 'p1', type: WorkItemType.TASK, title: 'Ship it' },
       { id: 'u-mgr', name: 'Arjun Menon' },
     );
-    const createEntry = repos.activity.rows.find((r: any) => r.action === 'created');
-    expect(createEntry).toMatchObject({ actorId: 'u-mgr', actorName: 'Arjun Menon', entityTitle: 'Ship it' });
+    const createEntry = repos.activity.rows.find(
+      (r: any) => r.action === 'created',
+    );
+    expect(createEntry).toMatchObject({
+      actorId: 'u-mgr',
+      actorName: 'Arjun Menon',
+      entityTitle: 'Ship it',
+    });
 
-    await items.update(created.id, { title: 'Ship it faster', priority: 1 } as any, { id: 'u-emp', name: 'Rahul Verma' });
+    await items.update(
+      created.id,
+      { title: 'Ship it faster', priority: 1 },
+      { id: 'u-emp', name: 'Rahul Verma' },
+    );
 
-    const updateEntry = repos.activity.rows.find((r: any) => r.action === 'updated');
+    const updateEntry = repos.activity.rows.find(
+      (r: any) => r.action === 'updated',
+    );
     expect(updateEntry.actorName).toBe('Rahul Verma');
     expect(updateEntry.changes).toEqual(
-      expect.arrayContaining([{ field: 'Title', from: 'Ship it', to: 'Ship it faster' }]),
+      expect.arrayContaining([
+        { field: 'Title', from: 'Ship it', to: 'Ship it faster' },
+      ]),
     );
     // The item itself carries the last editor, for the "updated by" line.
     const after: any = repos.items.rows.find((i: any) => i.id === created.id);
-    expect(after).toMatchObject({ createdByName: 'Arjun Menon', updatedByName: 'Rahul Verma' });
+    expect(after).toMatchObject({
+      createdByName: 'Arjun Menon',
+      updatedByName: 'Rahul Verma',
+    });
   });
 
   it('logs a state change as its own history entry', async () => {
@@ -340,10 +559,21 @@ describe('Audit trail', () => {
       items: [item({ id: 'wi', state: WorkItemState.NEW })],
     });
 
-    await items.setState('wi', { state: WorkItemState.ACTIVE } as any, { id: 'u1', name: 'Priya' });
+    await items.setState(
+      'wi',
+      { state: WorkItemState.ACTIVE },
+      {
+        id: 'u1',
+        name: 'Priya',
+      },
+    );
 
-    const entry = repos.activity.rows.find((r: any) => r.action === 'state_changed');
-    expect(entry.changes).toEqual([{ field: 'State', from: 'new', to: 'active' }]);
+    const entry = repos.activity.rows.find(
+      (r: any) => r.action === 'state_changed',
+    );
+    expect(entry.changes).toEqual([
+      { field: 'State', from: 'new', to: 'active' },
+    ]);
     expect(entry.summary).toContain('Priya');
   });
 
@@ -356,23 +586,36 @@ describe('Audit trail', () => {
     await items.remove('wi', { id: 'u1', name: 'Meera' });
 
     const entry = repos.activity.rows.find((r: any) => r.action === 'deleted');
-    expect(entry).toMatchObject({ entityId: 'wi', entityTitle: 'Obsolete task', actorName: 'Meera' });
+    expect(entry).toMatchObject({
+      entityId: 'wi',
+      entityTitle: 'Obsolete task',
+      actorName: 'Meera',
+    });
   });
 });
 
 describe('Team access control', () => {
   it("adds the team's manager to the roster with manage access", async () => {
-    const { projects, repos } = await build({ projects: [{ id: 'p1', key: 'ATLAS', name: 'Atlas' }] });
+    const { projects, repos } = await build({
+      projects: [{ id: 'p1', key: 'ATLAS', name: 'Atlas' }],
+    });
 
     const team: any = await projects.createTeam(
       'p1',
-      { name: 'Core Platform', managerEmployeeId: 'e-mgr', managerName: 'Arjun' } as any,
+      {
+        name: 'Core Platform',
+        managerEmployeeId: 'e-mgr',
+        managerName: 'Arjun',
+      },
       { id: 'u1', name: 'Arjun' },
     );
 
     const roster = repos.members.rows.filter((m: any) => m.teamId === team.id);
     expect(roster).toHaveLength(1);
-    expect(roster[0]).toMatchObject({ employeeId: 'e-mgr', accessLevel: 'manage' });
+    expect(roster[0]).toMatchObject({
+      employeeId: 'e-mgr',
+      accessLevel: 'manage',
+    });
   });
 
   it('defaults new members to contribute and records an access change', async () => {
@@ -381,13 +624,24 @@ describe('Team access control', () => {
       teams: [{ id: 't1', projectId: 'p1', name: 'Core' }],
     });
 
-    const member: any = await projects.addMember('t1', { employeeId: 'e1', name: 'Rahul' } as any, { id: 'u1', name: 'Arjun' });
+    const member: any = await projects.addMember(
+      't1',
+      { employeeId: 'e1', name: 'Rahul' },
+      { id: 'u1', name: 'Arjun' },
+    );
     expect(member.accessLevel).toBe('contribute');
 
-    await projects.updateMember(member.id, { accessLevel: 'read' } as any, { id: 'u1', name: 'Arjun' });
-    const entry = repos.activity.rows.find((r: any) => r.action === 'access_changed');
+    await projects.updateMember(member.id, { accessLevel: 'read' } as any, {
+      id: 'u1',
+      name: 'Arjun',
+    });
+    const entry = repos.activity.rows.find(
+      (r: any) => r.action === 'access_changed',
+    );
     expect(entry.changes).toEqual(
-      expect.arrayContaining([{ field: 'Access level', from: 'contribute', to: 'read' }]),
+      expect.arrayContaining([
+        { field: 'Access level', from: 'contribute', to: 'read' },
+      ]),
     );
   });
 
@@ -397,10 +651,13 @@ describe('Team access control', () => {
       teams: [{ id: 't1', projectId: 'p1', name: 'Core' }],
     });
 
-    await projects.addMember('t1', { employeeId: 'e1', name: 'Rahul' } as any);
+    await projects.addMember('t1', { employeeId: 'e1', name: 'Rahul' });
     const result = await projects.addMembers(
       't1',
-      [{ employeeId: 'e1', name: 'Rahul' }, { employeeId: 'e2', name: 'Priya' }] as any,
+      [
+        { employeeId: 'e1', name: 'Rahul' },
+        { employeeId: 'e2', name: 'Priya' },
+      ],
       { id: 'u1', name: 'Arjun' },
     );
 
@@ -416,8 +673,12 @@ describe('Team access control', () => {
       employees: [{ id: 'e-out', user: { id: 'u-out' } }],
     });
 
-    expect(await projects.accessFor('t1', { id: 'u-mgr', role: 'manager' })).toBe('manage');
-    expect(await projects.accessFor('t1', { id: 'u-out', role: 'employee' })).toBe('read');
+    expect(
+      await projects.accessFor('t1', { id: 'u-mgr', role: 'manager' }),
+    ).toBe('manage');
+    expect(
+      await projects.accessFor('t1', { id: 'u-out', role: 'employee' }),
+    ).toBe('read');
   });
 });
 
@@ -432,7 +693,14 @@ describe('Combined team sprint graph', () => {
       ],
       sprints: [SPRINT],
       items: [
-        item({ id: 'a', teamId: 't1', originalEstimate: 10, state: WorkItemState.CLOSED, closedAt: day(-3), remainingWork: 0 }),
+        item({
+          id: 'a',
+          teamId: 't1',
+          originalEstimate: 10,
+          state: WorkItemState.CLOSED,
+          closedAt: day(-3),
+          remainingWork: 0,
+        }),
         item({ id: 'b', teamId: 't1', originalEstimate: 6, remainingWork: 6 }),
         item({ id: 'c', teamId: 't2', originalEstimate: 4, remainingWork: 4 }),
       ],
@@ -455,20 +723,40 @@ describe('ProjectsService', () => {
   it('derives a project key from the name and de-duplicates a clash', async () => {
     const { projects, repos } = await build({ projects: [] });
 
-    const first: any = await projects.create({ name: 'Atlas Payments Platform' } as any);
+    const first: any = await projects.create({
+      name: 'Atlas Payments Platform',
+    });
     expect(first.key).toBe('APP');
 
     // A second project with the same initials gets a numeric suffix.
-    const second: any = await projects.create({ name: 'Atlas Payments Platform' } as any);
+    const second: any = await projects.create({
+      name: 'Atlas Payments Platform',
+    });
     expect(second.key).toBe('APP2');
     expect(repos.projects.rows).toHaveLength(2);
   });
 
   it('rolls project cards up without an N+1 query per project', async () => {
     const { projects, repos } = await build({
-      projects: [{ id: 'p1', key: 'ATLAS', name: 'Atlas', status: 'active', createdAt: new Date() }],
+      projects: [
+        {
+          id: 'p1',
+          key: 'ATLAS',
+          name: 'Atlas',
+          status: 'active',
+          createdAt: new Date(),
+        },
+      ],
       teams: [{ id: 't1', projectId: 'p1', name: 'Core' }],
-      members: [{ id: 'm1', projectId: 'p1', teamId: 't1', employeeId: 'e1', name: 'Rahul' }],
+      members: [
+        {
+          id: 'm1',
+          projectId: 'p1',
+          teamId: 't1',
+          employeeId: 'e1',
+          name: 'Rahul',
+        },
+      ],
       sprints: [SPRINT],
       items: [
         item({ id: 'a', state: WorkItemState.CLOSED }),
@@ -479,7 +767,14 @@ describe('ProjectsService', () => {
 
     const list: any[] = await projects.findAll();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ itemsTotal: 2, itemsClosed: 1, itemsActive: 1, progress: 50, teamCount: 1, memberCount: 1 });
+    expect(list[0]).toMatchObject({
+      itemsTotal: 2,
+      itemsClosed: 1,
+      itemsActive: 1,
+      progress: 50,
+      teamCount: 1,
+      memberCount: 1,
+    });
     expect(list[0].currentSprint).toMatchObject({ name: 'Sprint 1' });
     // One grouped query per table, regardless of how many projects there are.
     expect(repos.items.find).toHaveBeenCalledTimes(1);

@@ -38,6 +38,8 @@ import OnboardNotifyDetailScreen from '../screens/hr/OnboardNotifyDetailScreen';
 
 import AdminDashboardScreen  from '../screens/admin/AdminDashboardScreen';
 import UserManagementScreen  from '../screens/admin/UserManagementScreen';
+import EmployeeAdminScreen       from '../screens/admin/EmployeeAdminScreen';
+import EmployeeAdminDetailScreen from '../screens/admin/EmployeeAdminDetailScreen';
 import NotificationsScreen   from '../screens/common/NotificationsScreen';
 import HolidaysScreen        from '../screens/common/HolidaysScreen';
 import AnnouncementsScreen   from '../screens/common/AnnouncementsScreen';
@@ -120,6 +122,10 @@ const LEAF_SCREENS: [string, React.ComponentType<any>][] = [
   ['Holidays', HolidaysScreen],
   ['Announcements', AnnouncementsScreen],
   ['Documents', DocumentsScreen],
+  /* Employee administration — position, grade, reporting line, role and pay.
+     HR/Admin only, same gating convention as every other leaf screen here. */
+  ['EmployeeAdmin', EmployeeAdminScreen],
+  ['EmployeeAdminDetail', EmployeeAdminDetailScreen],
   /* HR Onboard Notify — HR/Admin only; entry point is a quick-action card on
      their dashboard, same gating convention as every other leaf screen here. */
   ['OnboardNotifyList', OnboardNotifyListScreen],

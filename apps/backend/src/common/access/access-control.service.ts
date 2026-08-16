@@ -28,20 +28,30 @@ export class AccessControlService {
   /** People-ops roles that legitimately see the whole organisation. */
   static readonly ORG_WIDE: string[] = [UserRole.ADMIN, UserRole.HR];
   /** Adds managers, who need their team's leave/attendance to approve it. */
-  static readonly ORG_WIDE_WITH_MANAGERS: string[] = [UserRole.ADMIN, UserRole.HR, UserRole.MANAGER];
+  static readonly ORG_WIDE_WITH_MANAGERS: string[] = [
+    UserRole.ADMIN,
+    UserRole.HR,
+    UserRole.MANAGER,
+  ];
 
   has(user: RequestUser | undefined, roles: string[]): boolean {
-    return !!user?.role && roles.includes(user.role as string);
+    return !!user?.role && roles.includes(user.role);
   }
 
   /** The employee record behind a signed-in user (null when they have none). */
   async employeeIdOf(user?: RequestUser): Promise<string | null> {
     if (!user?.id) return null;
-    const emp = await this.employeeRepo.findOne({ where: { user: { id: user.id } }, select: { id: true } });
+    const emp = await this.employeeRepo.findOne({
+      where: { user: { id: user.id } },
+      select: { id: true },
+    });
     return emp?.id ?? null;
   }
 
-  async isSelf(user: RequestUser | undefined, employeeId: string): Promise<boolean> {
+  async isSelf(
+    user: RequestUser | undefined,
+    employeeId: string,
+  ): Promise<boolean> {
     if (!employeeId) return false;
     return (await this.employeeIdOf(user)) === employeeId;
   }

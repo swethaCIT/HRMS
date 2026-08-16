@@ -25,7 +25,10 @@ export class RequestsService {
   }
 
   findMine(userId: string): Promise<Request[]> {
-    return this.requestRepo.find({ where: { createdById: userId }, order: { createdAt: 'DESC' } });
+    return this.requestRepo.find({
+      where: { createdById: userId },
+      order: { createdAt: 'DESC' },
+    });
   }
 
   /**
@@ -36,18 +39,23 @@ export class RequestsService {
    * admin account), instead of crashing on a NOT NULL insert.
    */
   async create(data: Partial<Request>, userId: string): Promise<Request> {
-    const employee = await this.employeesService.findByUserId(userId).catch(() => null);
+    const employee = await this.employeesService
+      .findByUserId(userId)
+      .catch(() => null);
     const employeeName = employee
-      ? `${employee.firstName ?? ''} ${employee.lastName ?? ''}`.trim() || undefined
+      ? `${employee.firstName ?? ''} ${employee.lastName ?? ''}`.trim() ||
+        undefined
       : undefined;
-    const saved = await this.requestRepo.save(this.requestRepo.create({
-      ...data,
-      employeeName: employeeName ?? data.employeeName,
-      employeeId: employee?.employeeId ?? data.employeeId,
-      department: employee?.department ?? data.department,
-      createdById: userId,
-      status: 'pending',
-    }));
+    const saved = await this.requestRepo.save(
+      this.requestRepo.create({
+        ...data,
+        employeeName: employeeName ?? data.employeeName,
+        employeeId: employee?.employeeId ?? data.employeeId,
+        department: employee?.department ?? data.department,
+        createdById: userId,
+        status: 'pending',
+      }),
+    );
     // Not awaited: notification email(s) must never add SMTP latency to the response.
     void this.notifySubmitted(saved);
     return saved;
@@ -62,28 +70,54 @@ export class RequestsService {
     return saved;
   }
 
-  issue(id: string) { return this.setStatus(id, 'issued'); }
-  reject(id: string) { return this.setStatus(id, 'rejected'); }
+  issue(id: string) {
+    return this.setStatus(id, 'issued');
+  }
+  reject(id: string) {
+    return this.setStatus(id, 'rejected');
+  }
 
   /** Email the submitter a confirmation and alert HR/admin of the new request. Never breaks create(). */
   private async notifySubmitted(request: Request): Promise<void> {
     try {
       if (!request.createdById) return;
-      const creator = await this.users.findOne(request.createdById).catch(() => null);
+      const creator = await this.users
+        .findOne(request.createdById)
+        .catch(() => null);
       const applicantSubject = 'Request submitted';
       const applicantBody = `Your ${request.kind} request — "${request.title}" has been submitted and is pending approval.`;
-      if (creator?.email) await this.mail.send(creator.email, applicantSubject, applicantBody);
-      if (creator?.fcmToken) await this.notifications.sendToDevice(creator.fcmToken, applicantSubject, applicantBody, { type: 'request', requestId: request.id });
+      if (creator?.email)
+        await this.mail.send(creator.email, applicantSubject, applicantBody);
+      if (creator?.fcmToken)
+        await this.notifications.sendToDevice(
+          creator.fcmToken,
+          applicantSubject,
+          applicantBody,
+          { type: 'request', requestId: request.id },
+        );
 
       const approvers = await this.users.findApprovers();
       const who = request.employeeName || creator?.email || 'An employee';
       const approverSubject = 'New request pending approval';
       const approverBody = `${who} raised a new ${request.kind} request — "${request.title}". Review it in the HR dashboard.`;
-      await Promise.all(approvers.map((a) => this.mail.send(a.email, approverSubject, approverBody)));
-      const approverTokens = approvers.map((a) => a.fcmToken).filter((t): t is string => !!t);
-      await this.notifications.sendToMultiple(approverTokens, approverSubject, approverBody, { type: 'request', requestId: request.id });
+      await Promise.all(
+        approvers.map((a) =>
+          this.mail.send(a.email, approverSubject, approverBody),
+        ),
+      );
+      const approverTokens = approvers
+        .map((a) => a.fcmToken)
+        .filter((t): t is string => !!t);
+      await this.notifications.sendToMultiple(
+        approverTokens,
+        approverSubject,
+        approverBody,
+        { type: 'request', requestId: request.id },
+      );
     } catch (err: any) {
-      this.logger.error(`Failed to send request-submitted email: ${err?.message}`);
+      this.logger.error(
+        `Failed to send request-submitted email: ${err?.message}`,
+      );
     }
   }
 
@@ -91,15 +125,23 @@ export class RequestsService {
   private async notifyDecided(request: Request): Promise<void> {
     try {
       if (!request.createdById) return;
-      const creator = await this.users.findOne(request.createdById).catch(() => null);
+      const creator = await this.users
+        .findOne(request.createdById)
+        .catch(() => null);
       if (!creator) return;
       const verb = request.status === 'issued' ? 'approved' : request.status;
       const subject = `Request ${verb}`;
       const body = `Your ${request.kind} request — "${request.title}" has been ${verb}.`;
       if (creator.email) await this.mail.send(creator.email, subject, body);
-      if (creator.fcmToken) await this.notifications.sendToDevice(creator.fcmToken, subject, body, { type: 'request', requestId: request.id });
+      if (creator.fcmToken)
+        await this.notifications.sendToDevice(creator.fcmToken, subject, body, {
+          type: 'request',
+          requestId: request.id,
+        });
     } catch (err: any) {
-      this.logger.error(`Failed to send request-decided email: ${err?.message}`);
+      this.logger.error(
+        `Failed to send request-decided email: ${err?.message}`,
+      );
     }
   }
 }

@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ActivityAction, ActivityEntity, ProjectActivity } from './entities/project-activity.entity';
+import {
+  ActivityAction,
+  ActivityEntity,
+  ProjectActivity,
+} from './entities/project-activity.entity';
 
 export interface Actor {
   id?: string;
@@ -97,7 +101,9 @@ export class ActivityService {
           actorId: entry.actor?.id,
           actorName: entry.actor?.name || 'Someone',
           changes: entry.changes?.length ? entry.changes : undefined,
-          summary: entry.summary || this.describe(entry.action, entry.changes, entry.actor?.name),
+          summary:
+            entry.summary ||
+            this.describe(entry.action, entry.changes, entry.actor?.name),
         }),
       );
     } catch (err: any) {
@@ -106,7 +112,11 @@ export class ActivityService {
   }
 
   /** One-line rendering of an entry, e.g. "Priya changed State from New to Active". */
-  private describe(action: ActivityAction, changes?: FieldChange[], actorName?: string): string {
+  private describe(
+    action: ActivityAction,
+    changes?: FieldChange[],
+    actorName?: string,
+  ): string {
     const who = actorName || 'Someone';
     switch (action) {
       case ActivityAction.CREATED:
@@ -115,11 +125,15 @@ export class ActivityService {
         return `${who} deleted this`;
       case ActivityAction.STATE_CHANGED: {
         const c = changes?.find((x) => x.field === 'State');
-        return c ? `${who} moved it from ${c.from ?? '—'} to ${c.to ?? '—'}` : `${who} changed the state`;
+        return c
+          ? `${who} moved it from ${c.from ?? '—'} to ${c.to ?? '—'}`
+          : `${who} changed the state`;
       }
       case ActivityAction.ASSIGNED: {
         const c = changes?.find((x) => x.field === 'Assigned to');
-        return c ? `${who} assigned it to ${c.to ?? '—'}` : `${who} changed the assignee`;
+        return c
+          ? `${who} assigned it to ${c.to ?? '—'}`
+          : `${who} changed the assignee`;
       }
       case ActivityAction.UNASSIGNED:
         return `${who} removed the assignee`;
@@ -131,7 +145,9 @@ export class ActivityService {
         return `${who} removed a team member`;
       case ActivityAction.ACCESS_CHANGED: {
         const c = changes?.find((x) => x.field === 'Access level');
-        return c ? `${who} changed access from ${c.from ?? '—'} to ${c.to ?? '—'}` : `${who} changed access`;
+        return c
+          ? `${who} changed access from ${c.from ?? '—'} to ${c.to ?? '—'}`
+          : `${who} changed access`;
       }
       case ActivityAction.SPRINT_CHANGED:
         return `${who} moved it to a different sprint`;
@@ -146,11 +162,19 @@ export class ActivityService {
 
   /** Full history for one record (work item detail "History" tab). */
   forEntity(entityId: string) {
-    return this.repo.find({ where: { entityId }, order: { createdAt: 'DESC' }, take: 200 });
+    return this.repo.find({
+      where: { entityId },
+      order: { createdAt: 'DESC' },
+      take: 200,
+    });
   }
 
   /** Recent activity across a whole project (the project's audit feed). */
   forProject(projectId: string, limit = 100) {
-    return this.repo.find({ where: { projectId }, order: { createdAt: 'DESC' }, take: Math.min(limit, 300) });
+    return this.repo.find({
+      where: { projectId },
+      order: { createdAt: 'DESC' },
+      take: Math.min(limit, 300),
+    });
   }
 }
