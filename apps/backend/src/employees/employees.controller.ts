@@ -16,7 +16,9 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
-import { UserRole } from '../users/entities/user.entity';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { User, UserRole } from '../users/entities/user.entity';
+import { visibleEmployee, visibleEmployees } from './employee-visibility';
 
 /**
  * The people directory. Reading it is open to every signed-in user (the app's
@@ -39,17 +41,32 @@ export class EmployeesController {
     return this.employeesService.create(dto);
   }
 
+  /**
+   * The directory. Readable by every signed-in user because the pickers, team
+   * screens and org chart need it — but a colleague only ever sees directory
+   * fields. This used to return the whole row, so any employee could read every
+   * other employee's PAN, UAN, bank details, date of birth, home address,
+   * personal email and emergency contact. See employee-visibility.ts.
+   */
   @Get()
-  findAll(@Query('limit') limit?: string, @Query('offset') offset?: string) {
-    return this.employeesService.findAll(
+  @ApiOperation({ summary: 'People directory. HR/Admin see full records; others see directory fields only' })
+  async findAll(
+    @CurrentUser() user: User,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    const rows = await this.employeesService.findAll(
       limit ? +limit : undefined,
       offset ? +offset : undefined,
     );
+    return visibleEmployees(rows, user);
   }
 
+  /** Full record for HR/Admin or for your own; directory fields otherwise. */
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.employeesService.findOne(id);
+  async findOne(@Param('id') id: string, @CurrentUser() user: User) {
+    const employee = await this.employeesService.findOne(id);
+    return visibleEmployee(employee, user);
   }
 
   @Patch(':id')
