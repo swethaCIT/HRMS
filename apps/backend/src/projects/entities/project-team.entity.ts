@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
 
 /**
  * What a member may do inside their team. The team's manager grants this —
@@ -76,7 +83,11 @@ export class ProjectTeamMember {
   role: string;
 
   /** What this member is allowed to do — granted by the team's manager. */
-  @Column({ type: 'enum', enum: TeamAccessLevel, default: TeamAccessLevel.CONTRIBUTE })
+  @Column({
+    type: 'enum',
+    enum: TeamAccessLevel,
+    default: TeamAccessLevel.CONTRIBUTE,
+  })
   accessLevel: TeamAccessLevel;
 
   /** Planning capacity used by the sprint capacity bar. */

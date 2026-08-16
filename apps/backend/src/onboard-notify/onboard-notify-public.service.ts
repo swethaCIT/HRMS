@@ -1,8 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { OnboardingRecord, OnboardStatus } from './entities/onboarding-record.entity';
-import { OnboardingFormResponse, OnboardDocumentMeta } from './entities/onboarding-form-response.entity';
+import {
+  OnboardingRecord,
+  OnboardStatus,
+} from './entities/onboarding-record.entity';
+import {
+  OnboardingFormResponse,
+  OnboardDocumentMeta,
+} from './entities/onboarding-form-response.entity';
 import { PublicSubmitFormDto } from './dto/public-submit-form.dto';
 import { StorageService } from '../storage/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -31,24 +37,32 @@ export const ONBOARD_DOCUMENT_CATEGORIES = [
 ] as const;
 
 /** Strips internal storage keys before anything leaves the public API. */
-function sanitizeDocuments(docs: OnboardDocumentMeta[]): Omit<OnboardDocumentMeta, 'storagePath'>[] {
+function sanitizeDocuments(
+  docs: OnboardDocumentMeta[],
+): Omit<OnboardDocumentMeta, 'storagePath'>[] {
   return docs.map(({ storagePath: _storagePath, ...rest }) => rest);
 }
 
 @Injectable()
 export class OnboardNotifyPublicService {
   constructor(
-    @InjectRepository(OnboardingRecord) private readonly recordRepo: Repository<OnboardingRecord>,
-    @InjectRepository(OnboardingFormResponse) private readonly responseRepo: Repository<OnboardingFormResponse>,
+    @InjectRepository(OnboardingRecord)
+    private readonly recordRepo: Repository<OnboardingRecord>,
+    @InjectRepository(OnboardingFormResponse)
+    private readonly responseRepo: Repository<OnboardingFormResponse>,
     private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
   ) {}
 
-  private async ensureResponse(onboardingId: string): Promise<OnboardingFormResponse> {
+  private async ensureResponse(
+    onboardingId: string,
+  ): Promise<OnboardingFormResponse> {
     let response = await this.responseRepo.findOne({ where: { onboardingId } });
     if (!response) {
-      response = await this.responseRepo.save(this.responseRepo.create({ onboardingId, documents: [] }));
+      response = await this.responseRepo.save(
+        this.responseRepo.create({ onboardingId, documents: [] }),
+      );
     }
     return response;
   }
@@ -56,13 +70,17 @@ export class OnboardNotifyPublicService {
   /** GET data for the public form. Advances the record through LINK_OPENED/FORM_IN_PROGRESS as a side effect of the candidate actually loading it. */
   async getData(record: OnboardingRecord) {
     let status = record.status;
-    if (status === OnboardStatus.INVITATION_SENT) status = OnboardStatus.LINK_OPENED;
-    else if (status === OnboardStatus.LINK_OPENED) status = OnboardStatus.FORM_IN_PROGRESS;
+    if (status === OnboardStatus.INVITATION_SENT)
+      status = OnboardStatus.LINK_OPENED;
+    else if (status === OnboardStatus.LINK_OPENED)
+      status = OnboardStatus.FORM_IN_PROGRESS;
     if (status !== record.status) {
       await this.recordRepo.update(record.id, { status });
     }
 
-    const response = await this.responseRepo.findOne({ where: { onboardingId: record.id } });
+    const response = await this.responseRepo.findOne({
+      where: { onboardingId: record.id },
+    });
 
     return {
       record: {
@@ -91,7 +109,9 @@ export class OnboardNotifyPublicService {
 
   private assertEditable(record: OnboardingRecord): void {
     if (!EDITABLE_STATUSES.includes(record.status)) {
-      throw new BadRequestException('This onboarding form has already been submitted and can no longer be edited.');
+      throw new BadRequestException(
+        'This onboarding form has already been submitted and can no longer be edited.',
+      );
     }
   }
 
@@ -106,11 +126,16 @@ export class OnboardNotifyPublicService {
       education: dto.education,
       bankDetails: dto.bankDetails,
       // Never persisted for freshers, regardless of what the client sends.
-      employmentHistory: record.employeeType === 'experienced' ? (dto.employmentHistory ?? null) : null,
+      employmentHistory:
+        record.employeeType === 'experienced'
+          ? (dto.employmentHistory ?? null)
+          : null,
       submittedAt: new Date(),
     });
 
-    await this.recordRepo.update(record.id, { status: OnboardStatus.SUBMITTED });
+    await this.recordRepo.update(record.id, {
+      status: OnboardStatus.SUBMITTED,
+    });
 
     void this.audit.record({
       action: AuditAction.UPDATED,
@@ -129,12 +154,19 @@ export class OnboardNotifyPublicService {
     );
     await this.notifications.dispatch(notification);
 
-    return this.getData(await this.recordRepo.findOneOrFail({ where: { id: record.id } }));
+    return this.getData(
+      await this.recordRepo.findOneOrFail({ where: { id: record.id } }),
+    );
   }
 
   async uploadDocument(
     record: OnboardingRecord,
-    file: { originalname: string; buffer: Buffer; mimetype: string; size: number },
+    file: {
+      originalname: string;
+      buffer: Buffer;
+      mimetype: string;
+      size: number;
+    },
     category: string,
   ) {
     this.assertEditable(record);

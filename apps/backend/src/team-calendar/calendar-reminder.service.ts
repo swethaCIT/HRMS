@@ -11,7 +11,11 @@ import {
   EventParticipant,
   ResponseStatus,
 } from './entities/event-participant.entity';
-import { expandOccurrences, Occurrence, startOfDay } from './calendar-recurrence.util';
+import {
+  expandOccurrences,
+  Occurrence,
+  startOfDay,
+} from './calendar-recurrence.util';
 import { EmployeesService } from '../employees/employees.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
@@ -80,19 +84,36 @@ export class CalendarReminderService {
       // queries. This used to issue one employee lookup per participant per
       // event on every single tick.
       const due = events
-        .map((event) => ({ event, occurrence: expandOccurrences(event, now, windowEnd)[0] }))
-        .filter((x): x is { event: CalendarEvent; occurrence: Occurrence } => !!x.occurrence);
+        .map((event) => ({
+          event,
+          occurrence: expandOccurrences(event, now, windowEnd)[0],
+        }))
+        .filter(
+          (x): x is { event: CalendarEvent; occurrence: Occurrence } =>
+            !!x.occurrence,
+        );
       if (!due.length) return;
 
       const participants = await this.participantRepo.find({
         where: { eventId: In(due.map((d) => d.event.eventId)) },
       });
-      const eligible = participants.filter((p) => p.responseStatus !== ResponseStatus.DECLINED);
-      const employeeById = await this.employeesService.findManyByIds(eligible.map((p) => p.employeeId));
+      const eligible = participants.filter(
+        (p) => p.responseStatus !== ResponseStatus.DECLINED,
+      );
+      const employeeById = await this.employeesService.findManyByIds(
+        eligible.map((p) => p.employeeId),
+      );
 
       for (const { event, occurrence } of due) {
-        for (const participant of eligible.filter((p) => p.eventId === event.eventId)) {
-          await this.sendReminderIfNeeded(event, occurrence, participant, employeeById.get(participant.employeeId));
+        for (const participant of eligible.filter(
+          (p) => p.eventId === event.eventId,
+        )) {
+          await this.sendReminderIfNeeded(
+            event,
+            occurrence,
+            participant,
+            employeeById.get(participant.employeeId),
+          );
         }
       }
     } catch (err: any) {

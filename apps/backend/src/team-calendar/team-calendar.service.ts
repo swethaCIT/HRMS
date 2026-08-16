@@ -208,7 +208,9 @@ export class TeamCalendarService {
     // Enrich with display names/avatars so clients don't need a round-trip per
     // participant just to render a detail screen.
     // One query for everyone, not one per participant.
-    const employeeIds = Array.from(new Set([event.organizerId, ...participants.map((p) => p.employeeId)]));
+    const employeeIds = Array.from(
+      new Set([event.organizerId, ...participants.map((p) => p.employeeId)]),
+    );
     const employeeById = await this.employeesService.findManyByIds(employeeIds);
     const nameOf = (id: string) => {
       const e = employeeById.get(id);

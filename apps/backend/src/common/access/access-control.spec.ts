@@ -24,7 +24,10 @@ async function build() {
     }),
   };
   const moduleRef = await Test.createTestingModule({
-    providers: [AccessControlService, { provide: getRepositoryToken(Employee), useValue: repo }],
+    providers: [
+      AccessControlService,
+      { provide: getRepositoryToken(Employee), useValue: repo },
+    ],
   }).compile();
   return moduleRef.get(AccessControlService);
 }
@@ -37,13 +40,17 @@ const hr = { id: 'user-hr', role: UserRole.HR };
 describe('AccessControlService', () => {
   it('lets an employee reach their own record', async () => {
     const access = await build();
-    await expect(access.assertSelfOr(rahul, 'emp-rahul')).resolves.toBeUndefined();
+    await expect(
+      access.assertSelfOr(rahul, 'emp-rahul'),
+    ).resolves.toBeUndefined();
   });
 
   it("blocks an employee from another employee's record", async () => {
     const access = await build();
     // The exact IDOR: Rahul swaps Priya's employee id into the URL.
-    await expect(access.assertSelfOr(rahul, 'emp-priya')).rejects.toThrow(ForbiddenException);
+    await expect(access.assertSelfOr(rahul, 'emp-priya')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('lets HR reach anyone (people-ops legitimately sees the org)', async () => {
@@ -54,31 +61,44 @@ describe('AccessControlService', () => {
   it('excludes managers from HR-only data such as payroll', async () => {
     const access = await build();
     // Default privilege set is HR/Admin — running a team does not imply seeing pay.
-    await expect(access.assertSelfOr(manager, 'emp-rahul')).rejects.toThrow(ForbiddenException);
+    await expect(access.assertSelfOr(manager, 'emp-rahul')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('includes managers where their job requires it (leave, attendance)', async () => {
     const access = await build();
     await expect(
-      access.assertSelfOr(manager, 'emp-rahul', AccessControlService.ORG_WIDE_WITH_MANAGERS),
+      access.assertSelfOr(
+        manager,
+        'emp-rahul',
+        AccessControlService.ORG_WIDE_WITH_MANAGERS,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it('denies a caller with no employee record and no privileged role', async () => {
     const access = await build();
-    await expect(access.assertSelfOr({ id: 'ghost', role: UserRole.EMPLOYEE }, 'emp-rahul')).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      access.assertSelfOr(
+        { id: 'ghost', role: UserRole.EMPLOYEE },
+        'emp-rahul',
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('denies an unauthenticated caller outright', async () => {
     const access = await build();
-    await expect(access.assertSelfOr(undefined, 'emp-rahul')).rejects.toThrow(ForbiddenException);
+    await expect(access.assertSelfOr(undefined, 'emp-rahul')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('names the record in the error so the client can show something useful', async () => {
     const access = await build();
-    await expect(access.assertSelfOr(rahul, 'emp-priya', undefined, 'payslips')).rejects.toThrow(/own payslips/);
+    await expect(
+      access.assertSelfOr(rahul, 'emp-priya', undefined, 'payslips'),
+    ).rejects.toThrow(/own payslips/);
   });
 
   it('resolves the employee id behind a user, and null when there is none', async () => {

@@ -1,4 +1,10 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { Request, Response } from 'express';
 
 @Catch()
@@ -19,11 +25,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // whole object under our own `message` key below -- otherwise every
     // client's `err.response.data.message` is an object rather than the
     // string it expects, which crashes any UI that renders it directly.
-    const body = exception instanceof HttpException ? exception.getResponse() : null;
+    const body =
+      exception instanceof HttpException ? exception.getResponse() : null;
     const message =
       typeof body === 'string'
         ? body
-        : body && typeof body === 'object' && 'message' in (body as Record<string, unknown>)
+        : body &&
+            typeof body === 'object' &&
+            'message' in (body as Record<string, unknown>)
           ? (body as Record<string, unknown>).message
           : exception instanceof HttpException
             ? exception.message

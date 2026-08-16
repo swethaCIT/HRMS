@@ -1,4 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
 import { Employee } from '../../employees/entities/employee.entity';
 
 export enum RegularizationStatus {
@@ -30,7 +39,11 @@ export class Regularization {
   @Column({ type: 'text' })
   reason: string;
 
-  @Column({ type: 'enum', enum: RegularizationStatus, default: RegularizationStatus.PENDING })
+  @Column({
+    type: 'enum',
+    enum: RegularizationStatus,
+    default: RegularizationStatus.PENDING,
+  })
   status: RegularizationStatus;
 
   @Column({ nullable: true })

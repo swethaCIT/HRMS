@@ -17,12 +17,16 @@ const logger = new Logger('Cache');
  * connection-retry storms and slow, flaky startups. Unconfigured or
  * unreachable, we fall back to memory and log it, so the API always boots.
  */
-export async function buildCacheOptions(config: ConfigService): Promise<CacheModuleOptions> {
+export async function buildCacheOptions(
+  config: ConfigService,
+): Promise<CacheModuleOptions> {
   const ttl = 300_000; // 5 min, matching the previous in-memory default
   const url = redisUrlFrom(config);
 
   if (!url) {
-    logger.log('Using in-memory cache (set REDIS_URL to share cache across instances)');
+    logger.log(
+      'Using in-memory cache (set REDIS_URL to share cache across instances)',
+    );
     return { isGlobal: true, ttl };
   }
 
@@ -38,7 +42,9 @@ export async function buildCacheOptions(config: ConfigService): Promise<CacheMod
     // which is exactly how this broke on Vercel with
     // "This expression is not constructable".
     const mod = (await import('@keyv/redis')) as Record<string, unknown>;
-    const KeyvRedis = (mod.default ?? mod.KeyvRedis ?? mod) as new (uri: string) => {
+    const KeyvRedis = (mod.default ?? mod.KeyvRedis ?? mod) as new (
+      uri: string,
+    ) => {
       on?: (event: string, handler: (err: unknown) => void) => void;
     };
 
@@ -48,11 +54,15 @@ export async function buildCacheOptions(config: ConfigService): Promise<CacheMod
 
     const store = new KeyvRedis(url);
     // Never let a cache outage take the API down — log and keep serving.
-    store.on?.('error', (err: unknown) => logger.error(`Redis cache error: ${(err as Error)?.message}`));
+    store.on?.('error', (err: unknown) =>
+      logger.error(`Redis cache error: ${(err as Error)?.message}`),
+    );
     logger.log(`Using Redis cache at ${safeUrl(url)}`);
     return { isGlobal: true, ttl, stores: [store] } as CacheModuleOptions;
   } catch (err: any) {
-    logger.warn(`Redis cache unavailable (${err?.message}) — falling back to in-memory`);
+    logger.warn(
+      `Redis cache unavailable (${err?.message}) — falling back to in-memory`,
+    );
     return { isGlobal: true, ttl };
   }
 }

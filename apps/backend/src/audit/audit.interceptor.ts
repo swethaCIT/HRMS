@@ -1,4 +1,9 @@
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { SKIP_AUDIT } from './skip-audit.decorator';
 import { Observable, tap } from 'rxjs';
@@ -18,10 +23,19 @@ import { AuditService } from './audit.service';
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   /** Reads change nothing; logging them would bury the signal in noise. */
-  private static readonly MUTATING = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+  private static readonly MUTATING = new Set([
+    'POST',
+    'PATCH',
+    'PUT',
+    'DELETE',
+  ]);
 
   /** Endpoints that log themselves with better detail, or are pure noise. */
-  private static readonly SKIP = [/\/auth\/login$/, /\/notifications\/.*\/read$/, /\/notifications\/read-all$/];
+  private static readonly SKIP = [
+    /\/auth\/login$/,
+    /\/notifications\/.*\/read$/,
+    /\/notifications\/read-all$/,
+  ];
 
   constructor(
     private readonly audit: AuditService,
@@ -59,11 +73,15 @@ export class AuditInterceptor implements NestInterceptor {
         },
         method,
         path: req.originalUrl ?? path,
-        ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip,
+        ip:
+          (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+          req.ip,
         userAgent: req.headers['user-agent'],
         statusCode: statusCode ?? res?.statusCode,
         success,
-        summary: success ? undefined : `Refused: ${method} ${path} (${statusCode})`,
+        summary: success
+          ? undefined
+          : `Refused: ${method} ${path} (${statusCode})`,
       });
     };
 
@@ -72,7 +90,10 @@ export class AuditInterceptor implements NestInterceptor {
     // pipe takes operator functions, not observers.
     return next.handle().pipe(
       tap({
-        next: () => { if (!selfLogs) write(context.switchToHttp().getResponse()?.statusCode, true); },
+        next: () => {
+          if (!selfLogs)
+            write(context.switchToHttp().getResponse()?.statusCode, true);
+        },
         error: (err) => write(err?.status ?? err?.statusCode ?? 500, false),
       }),
     );

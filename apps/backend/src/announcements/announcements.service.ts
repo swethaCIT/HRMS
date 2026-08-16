@@ -11,7 +11,9 @@ export class AnnouncementsService {
   ) {}
 
   findAll(): Promise<Announcement[]> {
-    return this.announcementRepo.find({ order: { pinned: 'DESC', createdAt: 'DESC' } });
+    return this.announcementRepo.find({
+      order: { pinned: 'DESC', createdAt: 'DESC' },
+    });
   }
 
   create(data: Partial<Announcement>): Promise<Announcement> {

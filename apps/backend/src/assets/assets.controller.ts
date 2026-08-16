@@ -1,5 +1,19 @@
-import { Controller, Get, Post, Patch, Param, Body, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  Body,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { AssetsService } from './assets.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -32,11 +46,22 @@ export class AssetsController {
   }
 
   @Get('employee/:employeeId')
-  @ApiOperation({ summary: 'Assets assigned to one employee', description: 'Your own, or anyone’s if you are HR/Admin.' })
+  @ApiOperation({
+    summary: 'Assets assigned to one employee',
+    description: 'Your own, or anyone’s if you are HR/Admin.',
+  })
   @ApiParam({ name: 'employeeId' })
   @ApiForbiddenResponse({ description: 'Not your assets' })
-  async findByEmployee(@Param('employeeId') employeeId: string, @CurrentUser() user: User) {
-    await this.access.assertSelfOr(user, employeeId, AccessControlService.ORG_WIDE, 'assets');
+  async findByEmployee(
+    @Param('employeeId') employeeId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertSelfOr(
+      user,
+      employeeId,
+      AccessControlService.ORG_WIDE,
+      'assets',
+    );
     return this.assetsService.findByEmployee(employeeId);
   }
 

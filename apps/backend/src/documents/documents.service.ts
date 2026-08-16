@@ -5,7 +5,10 @@ import { Document } from './entities/document.entity';
 import { StorageService } from '../storage/storage.service';
 
 /** A document plus a short-lived link, which is never persisted. */
-export type DocumentWithLink = Document & { downloadUrl: string | null; expiresInSeconds?: number };
+export type DocumentWithLink = Document & {
+  downloadUrl: string | null;
+  expiresInSeconds?: number;
+};
 
 @Injectable()
 export class DocumentsService {
@@ -24,7 +27,10 @@ export class DocumentsService {
    * requires having just passed the ownership check on the way in.
    */
   async findByEmployee(employeeId: string): Promise<DocumentWithLink[]> {
-    const docs = await this.documentRepo.find({ where: { employeeId }, order: { createdAt: 'DESC' } });
+    const docs = await this.documentRepo.find({
+      where: { employeeId },
+      order: { createdAt: 'DESC' },
+    });
     if (!docs.length) return [];
 
     const signed = await this.storageService.getSignedUrls(
@@ -35,8 +41,11 @@ export class DocumentsService {
     return docs.map((d) => ({
       ...d,
       // Prefer a signed link; fall back to the legacy stored URL for old rows.
-      downloadUrl: (d.storagePath ? signed.get(d.storagePath) : null) ?? d.url ?? null,
-      expiresInSeconds: d.storagePath ? DocumentsService.LINK_TTL_SECONDS : undefined,
+      downloadUrl:
+        (d.storagePath ? signed.get(d.storagePath) : null) ?? d.url ?? null,
+      expiresInSeconds: d.storagePath
+        ? DocumentsService.LINK_TTL_SECONDS
+        : undefined,
     }));
   }
 
@@ -44,7 +53,12 @@ export class DocumentsService {
     return this.documentRepo.save(this.documentRepo.create(data));
   }
 
-  async upload(file: any, employeeId: string, category: string, uploadedById: string): Promise<DocumentWithLink> {
+  async upload(
+    file: any,
+    employeeId: string,
+    category: string,
+    uploadedById: string,
+  ): Promise<DocumentWithLink> {
     // Prefix with the employee id so the bucket is organised by owner, and
     // timestamp the name so re-uploading the same filename doesn't overwrite.
     const storagePath = await this.storageService.uploadFile(
@@ -79,7 +93,8 @@ export class DocumentsService {
   async remove(id: string): Promise<{ id: string; deleted: true }> {
     const document = await this.documentRepo.findOne({ where: { id } });
     if (!document) throw new NotFoundException('Document not found');
-    if (document.storagePath) await this.storageService.deleteFile(document.storagePath);
+    if (document.storagePath)
+      await this.storageService.deleteFile(document.storagePath);
     await this.documentRepo.remove(document);
     return { id, deleted: true };
   }

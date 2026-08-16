@@ -1,4 +1,11 @@
-import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
@@ -20,7 +27,10 @@ export class CreateAnnouncementDto {
   @MaxLength(4000)
   body: string;
 
-  @ApiPropertyOptional({ enum: ['general', 'policy', 'event', 'urgent'], default: 'general' })
+  @ApiPropertyOptional({
+    enum: ['general', 'policy', 'event', 'urgent'],
+    default: 'general',
+  })
   @IsOptional()
   @IsIn(['general', 'policy', 'event', 'urgent'])
   category?: string;

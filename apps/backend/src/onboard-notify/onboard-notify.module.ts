@@ -18,13 +18,24 @@ import { EmployeesModule } from '../employees/employees.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([OnboardingRecord, OnboardingToken, OnboardingFormResponse, OnboardingReview, OnboardingForward]),
+    TypeOrmModule.forFeature([
+      OnboardingRecord,
+      OnboardingToken,
+      OnboardingFormResponse,
+      OnboardingReview,
+      OnboardingForward,
+    ]),
     NotificationsModule,
     StorageModule,
     UsersModule,
     EmployeesModule,
   ],
   controllers: [OnboardNotifyController, OnboardNotifyPublicController],
-  providers: [OnboardNotifyService, OnboardNotifyPublicService, OnboardingTokenService, OnboardingTokenGuard],
+  providers: [
+    OnboardNotifyService,
+    OnboardNotifyPublicService,
+    OnboardingTokenService,
+    OnboardingTokenGuard,
+  ],
 })
 export class OnboardNotifyModule {}

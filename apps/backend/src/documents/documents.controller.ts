@@ -1,6 +1,22 @@
-import { Controller, Get, Post, Delete, Body, Param, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { DocumentsService } from './documents.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -26,11 +42,22 @@ export class DocumentsController {
   ) {}
 
   @Get('employee/:employeeId')
-  @ApiOperation({ summary: 'Documents for one employee', description: 'Your own, or anyone’s if you are HR/Admin.' })
+  @ApiOperation({
+    summary: 'Documents for one employee',
+    description: 'Your own, or anyone’s if you are HR/Admin.',
+  })
   @ApiParam({ name: 'employeeId' })
   @ApiForbiddenResponse({ description: 'Not your documents' })
-  async findByEmployee(@Param('employeeId') employeeId: string, @CurrentUser() user: User) {
-    await this.access.assertSelfOr(user, employeeId, AccessControlService.ORG_WIDE, 'documents');
+  async findByEmployee(
+    @Param('employeeId') employeeId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertSelfOr(
+      user,
+      employeeId,
+      AccessControlService.ORG_WIDE,
+      'documents',
+    );
     return this.documentsService.findByEmployee(employeeId);
   }
 

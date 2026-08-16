@@ -1,21 +1,43 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
-import { OnboardingRecord, OnboardEmployeeType, OnboardStatus } from './entities/onboarding-record.entity';
+import {
+  OnboardingRecord,
+  OnboardEmployeeType,
+  OnboardStatus,
+} from './entities/onboarding-record.entity';
 import { OnboardingFormResponse } from './entities/onboarding-form-response.entity';
-import { OnboardingReview, OnboardReviewDecision } from './entities/onboarding-review.entity';
-import { OnboardingForward, OnboardForwardStatus } from './entities/onboarding-forward.entity';
+import {
+  OnboardingReview,
+  OnboardReviewDecision,
+} from './entities/onboarding-review.entity';
+import {
+  OnboardingForward,
+  OnboardForwardStatus,
+} from './entities/onboarding-forward.entity';
 import { CreateOnboardingRecordDto } from './dto/create-onboarding-record.dto';
 import { ReviewDecisionDto } from './dto/review-decision.dto';
 import { ForwardDecisionDto } from './dto/forward-decision.dto';
 import { OnboardingTokenService } from './onboarding-token.service';
-import { ONBOARD_FIELD_CATALOG, DEFAULT_DEPARTMENT_FIELDS, renderFieldsForNotification } from './onboarding-field-catalog';
+import {
+  ONBOARD_FIELD_CATALOG,
+  DEFAULT_DEPARTMENT_FIELDS,
+  renderFieldsForNotification,
+} from './onboarding-field-catalog';
 import { clampPaging } from '../common/utils/pagination';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationTemplatesService } from '../notifications/notification-templates.service';
-import { NotificationType, NotificationStatus } from '../notifications/entities/notification.entity';
+import {
+  NotificationType,
+  NotificationStatus,
+} from '../notifications/entities/notification.entity';
 import { MailService } from '../mail/mail.service';
 import { UsersService } from '../users/users.service';
 import { EmployeesService } from '../employees/employees.service';
@@ -23,7 +45,10 @@ import { AuditService, AuditActor } from '../audit/audit.service';
 import { AuditAction } from '../audit/entities/audit-log.entity';
 
 const REVIEWABLE_STATUSES = [OnboardStatus.SUBMITTED, OnboardStatus.HR_REVIEW];
-const RESENDABLE_STATUSES = [OnboardStatus.INVITATION_SENT, OnboardStatus.LINK_OPENED];
+const RESENDABLE_STATUSES = [
+  OnboardStatus.INVITATION_SENT,
+  OnboardStatus.LINK_OPENED,
+];
 
 /**
  * Outcome of an outbound candidate email. Notifying is deliberately NOT allowed
@@ -42,10 +67,14 @@ export class OnboardNotifyService {
   private readonly logger = new Logger(OnboardNotifyService.name);
 
   constructor(
-    @InjectRepository(OnboardingRecord) private readonly recordRepo: Repository<OnboardingRecord>,
-    @InjectRepository(OnboardingFormResponse) private readonly responseRepo: Repository<OnboardingFormResponse>,
-    @InjectRepository(OnboardingReview) private readonly reviewRepo: Repository<OnboardingReview>,
-    @InjectRepository(OnboardingForward) private readonly forwardRepo: Repository<OnboardingForward>,
+    @InjectRepository(OnboardingRecord)
+    private readonly recordRepo: Repository<OnboardingRecord>,
+    @InjectRepository(OnboardingFormResponse)
+    private readonly responseRepo: Repository<OnboardingFormResponse>,
+    @InjectRepository(OnboardingReview)
+    private readonly reviewRepo: Repository<OnboardingReview>,
+    @InjectRepository(OnboardingForward)
+    private readonly forwardRepo: Repository<OnboardingForward>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly tokens: OnboardingTokenService,
     private readonly templates: NotificationTemplatesService,
@@ -62,15 +91,22 @@ export class OnboardNotifyService {
   }
 
   private publicLink(token: string): string {
-    const base = (this.config.get<string>('PUBLIC_BASE_URL') || `http://localhost:${this.config.get('PORT') || 3000}`).replace(/\/+$/, '');
+    const base = (
+      this.config.get<string>('PUBLIC_BASE_URL') ||
+      `http://localhost:${this.config.get('PORT') || 3000}`
+    ).replace(/\/+$/, '');
     return `${base}/api/v1/onboard-notify/public/${token}`;
   }
 
   private async inviteTemplateKey(type: OnboardEmployeeType): Promise<string> {
-    return type === OnboardEmployeeType.FRESHER ? 'onboarding.invite.fresher' : 'onboarding.invite.experienced';
+    return type === OnboardEmployeeType.FRESHER
+      ? 'onboarding.invite.fresher'
+      : 'onboarding.invite.experienced';
   }
 
-  private async sendInviteEmail(record: OnboardingRecord): Promise<MailOutcome> {
+  private async sendInviteEmail(
+    record: OnboardingRecord,
+  ): Promise<MailOutcome> {
     try {
       const token = await this.tokens.issueOrReuse(record.id);
       const key = await this.inviteTemplateKey(record.employeeType);
@@ -103,7 +139,9 @@ export class OnboardNotifyService {
       mobile: dto.mobile,
       email: dto.email,
       employeeType: dto.employeeType,
-      expectedJoiningDate: dto.expectedJoiningDate ? new Date(dto.expectedJoiningDate) : null,
+      expectedJoiningDate: dto.expectedJoiningDate
+        ? new Date(dto.expectedJoiningDate)
+        : null,
       department: dto.department,
       designation: dto.designation,
       reportingManagerId: dto.reportingManagerId,
@@ -123,7 +161,8 @@ export class OnboardNotifyService {
         break;
       } catch (err: any) {
         const isDuplicateRef =
-          err?.code === '23505' && String(err?.detail ?? err?.message).includes('onboardingRef');
+          err?.code === '23505' &&
+          String(err?.detail ?? err?.message).includes('onboardingRef');
         if (!isDuplicateRef || attempt === 4) throw err;
       }
     }
@@ -145,7 +184,11 @@ export class OnboardNotifyService {
     // `inviteDelivered` lets the caller tell the candidate was reached from the
     // record merely existing. It is false in dev too, where MailService only
     // logs; `inviteError` is what distinguishes "not configured" from "broken".
-    return { ...record!, inviteDelivered: invite.delivered, inviteError: invite.error };
+    return {
+      ...record!,
+      inviteDelivered: invite.delivered,
+      inviteError: invite.error,
+    };
   }
 
   async findAll(status?: OnboardStatus, limit?: number, offset?: number) {
@@ -175,8 +218,14 @@ export class OnboardNotifyService {
     }
     const [response, reviews, forwards] = await Promise.all([
       this.responseRepo.findOne({ where: { onboardingId: id } }),
-      this.reviewRepo.find({ where: { onboardingId: id }, order: { reviewedAt: 'DESC' } }),
-      this.forwardRepo.find({ where: { onboardingId: id }, order: { createdAt: 'DESC' } }),
+      this.reviewRepo.find({
+        where: { onboardingId: id },
+        order: { reviewedAt: 'DESC' },
+      }),
+      this.forwardRepo.find({
+        where: { onboardingId: id },
+        order: { createdAt: 'DESC' },
+      }),
     ]);
     return { record, response, reviews, forwards };
   }
@@ -184,7 +233,9 @@ export class OnboardNotifyService {
   async resend(id: string, actor: AuditActor) {
     const record = await this.loadRecord(id);
     if (!RESENDABLE_STATUSES.includes(record.status)) {
-      throw new BadRequestException(`Cannot resend the invite once onboarding has status "${record.status}"`);
+      throw new BadRequestException(
+        `Cannot resend the invite once onboarding has status "${record.status}"`,
+      );
     }
     const invite = await this.sendInviteEmail(record);
     void this.audit.record({
@@ -198,13 +249,19 @@ export class OnboardNotifyService {
         `${actor.name ?? 'HR'} resent the onboarding invite to ${record.tempName}` +
         (invite.error ? ` — FAILED: ${invite.error}` : ''),
     });
-    return { ...record, inviteDelivered: invite.delivered, inviteError: invite.error };
+    return {
+      ...record,
+      inviteDelivered: invite.delivered,
+      inviteError: invite.error,
+    };
   }
 
   async review(id: string, dto: ReviewDecisionDto, actor: AuditActor) {
     const record = await this.loadRecord(id);
     if (!REVIEWABLE_STATUSES.includes(record.status)) {
-      throw new BadRequestException(`Cannot review onboarding with status "${record.status}"`);
+      throw new BadRequestException(
+        `Cannot review onboarding with status "${record.status}"`,
+      );
     }
 
     await this.reviewRepo.save(
@@ -239,11 +296,14 @@ export class OnboardNotifyService {
       try {
         // Same token, same link — never reissued for a correction cycle.
         const token = await this.tokens.issueOrReuse(record.id);
-        const { subject, body } = await this.templates.render('onboarding.changes_requested', {
-          name: record.tempName,
-          link: this.publicLink(token),
-          comments: dto.comments ?? '',
-        });
+        const { subject, body } = await this.templates.render(
+          'onboarding.changes_requested',
+          {
+            name: record.tempName,
+            link: this.publicLink(token),
+            comments: dto.comments ?? '',
+          },
+        );
         await this.mail.send(record.email, subject, body);
       } catch (err: any) {
         mailError = err?.message ?? 'unknown error';
@@ -270,7 +330,10 @@ export class OnboardNotifyService {
 
   fieldCatalog() {
     return {
-      fields: Object.entries(ONBOARD_FIELD_CATALOG).map(([key, { label }]) => ({ key, label })),
+      fields: Object.entries(ONBOARD_FIELD_CATALOG).map(([key, { label }]) => ({
+        key,
+        label,
+      })),
       defaultsByDepartment: DEFAULT_DEPARTMENT_FIELDS,
     };
   }
@@ -278,7 +341,9 @@ export class OnboardNotifyService {
   async forward(id: string, dto: ForwardDecisionDto, actor: AuditActor) {
     const record = await this.loadRecord(id);
     if (record.status !== OnboardStatus.APPROVED) {
-      throw new BadRequestException(`Cannot forward onboarding with status "${record.status}" — it must be Approved first`);
+      throw new BadRequestException(
+        `Cannot forward onboarding with status "${record.status}" — it must be Approved first`,
+      );
     }
 
     // Validate every recipient BEFORE persisting anything — a bad id must
@@ -321,16 +386,28 @@ export class OnboardNotifyService {
     // network calls don't belong inside a DB transaction, and each row
     // already has its own PENDING/SENT/FAILED tracking picked up by
     // NotificationsService's existing retry cron on failure.
-    const response = await this.responseRepo.findOne({ where: { onboardingId: id } });
+    const response = await this.responseRepo.findOne({
+      where: { onboardingId: id },
+    });
     let reportingManagerName: string | undefined;
     if (record.reportingManagerId) {
-      const mgr = await this.employees.findOne(record.reportingManagerId).catch(() => null);
-      reportingManagerName = mgr ? `${mgr.firstName} ${mgr.lastName}` : undefined;
+      const mgr = await this.employees
+        .findOne(record.reportingManagerId)
+        .catch(() => null);
+      reportingManagerName = mgr
+        ? `${mgr.firstName} ${mgr.lastName}`
+        : undefined;
     }
 
     for (const row of savedForwards) {
-      const fieldText = renderFieldsForNotification(row.fieldsShared, { record, response, reportingManagerName });
-      const body = fieldText || `${record.tempName}'s onboarding information has been shared with your team.`;
+      const fieldText = renderFieldsForNotification(row.fieldsShared, {
+        record,
+        response,
+        reportingManagerName,
+      });
+      const body =
+        fieldText ||
+        `${record.tempName}'s onboarding information has been shared with your team.`;
       const notification = await this.notifications.createPendingForUser(
         row.recipientUserId,
         `Onboarding info: ${record.tempName}`,
@@ -340,7 +417,10 @@ export class OnboardNotifyService {
       await this.notifications.dispatch(notification);
       await this.forwardRepo.update(row.id, {
         notificationId: notification.id,
-        status: notification.status === NotificationStatus.SENT ? OnboardForwardStatus.SENT : OnboardForwardStatus.FAILED,
+        status:
+          notification.status === NotificationStatus.SENT
+            ? OnboardForwardStatus.SENT
+            : OnboardForwardStatus.FAILED,
         sentAt: notification.sentAt ?? undefined,
       });
     }
@@ -351,7 +431,9 @@ export class OnboardNotifyService {
   async complete(id: string, actor: AuditActor) {
     const record = await this.loadRecord(id);
     if (record.status !== OnboardStatus.FORWARDED) {
-      throw new BadRequestException(`Cannot complete onboarding with status "${record.status}" — it must be Forwarded first`);
+      throw new BadRequestException(
+        `Cannot complete onboarding with status "${record.status}" — it must be Forwarded first`,
+      );
     }
     await this.recordRepo.update(id, { status: OnboardStatus.COMPLETED });
     void this.audit.record({

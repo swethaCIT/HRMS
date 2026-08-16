@@ -1,4 +1,11 @@
-import { ArrayNotEmpty, IsArray, IsEnum, IsIn, IsUUID, ValidateNested } from 'class-validator';
+import {
+  ArrayNotEmpty,
+  IsArray,
+  IsEnum,
+  IsIn,
+  IsUUID,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { OnboardDepartment } from '../entities/onboarding-forward.entity';
@@ -17,7 +24,8 @@ export class ForwardEntryDto {
 
   @ApiProperty({
     type: [String],
-    description: 'Field keys HR approved for this recipient — see GET /onboard-notify/field-catalog',
+    description:
+      'Field keys HR approved for this recipient — see GET /onboard-notify/field-catalog',
   })
   @IsArray()
   @ArrayNotEmpty()

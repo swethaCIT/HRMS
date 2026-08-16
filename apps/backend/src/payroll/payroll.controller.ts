@@ -1,5 +1,21 @@
-import { Controller, Get, Post, Body, Param, Patch, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiForbiddenResponse } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiForbiddenResponse,
+} from '@nestjs/swagger';
 import { PayrollService } from './payroll.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -27,29 +43,51 @@ export class PayrollController {
   @Post('generate')
   @Roles(UserRole.HR, UserRole.ADMIN)
   @ApiOperation({ summary: 'Generate a payslip (HR/Admin only)' })
-  @ApiForbiddenResponse({ description: 'Only HR and Admin may generate payroll' })
+  @ApiForbiddenResponse({
+    description: 'Only HR and Admin may generate payroll',
+  })
   generate(@Body() dto: GeneratePayrollDto) {
-    return this.payrollService.generate(dto.employeeId, dto.month, dto.year, dto.basicSalary);
+    return this.payrollService.generate(
+      dto.employeeId,
+      dto.month,
+      dto.year,
+      dto.basicSalary,
+    );
   }
 
   @Get()
   @Roles(UserRole.HR, UserRole.ADMIN)
-  @ApiOperation({ summary: 'All payslips (HR/Admin only)', description: 'Paged — newest first. Default 50, max 200.' })
+  @ApiOperation({
+    summary: 'All payslips (HR/Admin only)',
+    description: 'Paged — newest first. Default 50, max 200.',
+  })
   @ApiQuery({ name: 'limit', required: false })
   @ApiQuery({ name: 'offset', required: false })
   findAll(@Query('limit') limit?: string, @Query('offset') offset?: string) {
-    return this.payrollService.findAll(limit ? +limit : undefined, offset ? +offset : undefined);
+    return this.payrollService.findAll(
+      limit ? +limit : undefined,
+      offset ? +offset : undefined,
+    );
   }
 
   @Get('employee/:employeeId')
   @ApiOperation({
     summary: 'Payslips for one employee',
-    description: 'Employees may read only their own; HR/Admin may read anyone’s.',
+    description:
+      'Employees may read only their own; HR/Admin may read anyone’s.',
   })
   @ApiParam({ name: 'employeeId' })
   @ApiForbiddenResponse({ description: 'Not your payslip' })
-  async findByEmployee(@Param('employeeId') employeeId: string, @CurrentUser() user: User) {
-    await this.access.assertSelfOr(user, employeeId, AccessControlService.ORG_WIDE, 'payslips');
+  async findByEmployee(
+    @Param('employeeId') employeeId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.access.assertSelfOr(
+      user,
+      employeeId,
+      AccessControlService.ORG_WIDE,
+      'payslips',
+    );
     return this.payrollService.findByEmployee(employeeId);
   }
 

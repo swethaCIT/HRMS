@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
 
 export enum OnboardDepartment {
   PAYROLL = 'payroll',
@@ -41,7 +47,11 @@ export class OnboardingForward {
   @Column({ type: 'uuid', nullable: true })
   notificationId: string | null;
 
-  @Column({ type: 'enum', enum: OnboardForwardStatus, default: OnboardForwardStatus.PENDING })
+  @Column({
+    type: 'enum',
+    enum: OnboardForwardStatus,
+    default: OnboardForwardStatus.PENDING,
+  })
   status: OnboardForwardStatus;
 
   @Column({ type: 'timestamp', nullable: true })

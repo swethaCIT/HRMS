@@ -46,7 +46,8 @@ export class AttendanceService {
 
     const now = new Date();
     // Late if punched in after 09:30 local time.
-    const late = now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 30);
+    const late =
+      now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 30);
     const status =
       opts.mode === 'wfh'
         ? AttendanceStatus.WORK_FROM_HOME
@@ -55,7 +56,7 @@ export class AttendanceService {
           : AttendanceStatus.PRESENT;
 
     const record = this.attendanceRepo.create({
-      employee: { id: employeeId } as any,
+      employee: { id: employeeId },
       date: now,
       checkIn: now,
       status,
@@ -66,7 +67,8 @@ export class AttendanceService {
 
   async checkOut(employeeId: string): Promise<Attendance> {
     const record = await this.getToday(employeeId);
-    if (!record) throw new NotFoundException('No check-in record found for today');
+    if (!record)
+      throw new NotFoundException('No check-in record found for today');
     record.checkOut = new Date();
     return this.attendanceRepo.save(record);
   }
@@ -75,7 +77,11 @@ export class AttendanceService {
    * Newest first and always bounded. An employee accrues ~250 rows a year, so
    * an unbounded read here grows without limit; callers page with limit/offset.
    */
-  async findByEmployee(employeeId: string, limit?: number, offset?: number): Promise<Attendance[]> {
+  async findByEmployee(
+    employeeId: string,
+    limit?: number,
+    offset?: number,
+  ): Promise<Attendance[]> {
     const { take, skip } = clampPaging(limit, offset);
     return this.attendanceRepo.find({
       where: { employee: { id: employeeId } },

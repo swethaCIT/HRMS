@@ -1,4 +1,14 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Res, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Res,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -10,7 +20,12 @@ import { CurrentOnboardingRecord } from './decorators/current-onboarding-record.
 import { OnboardingRecord } from './entities/onboarding-record.entity';
 import { renderOnboardingFormPage } from './onboard-notify-public.page';
 
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
 /**
@@ -41,7 +56,10 @@ export class OnboardNotifyPublicController {
   @Post(':token/submit')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @UseGuards(OnboardingTokenGuard)
-  submit(@CurrentOnboardingRecord() record: OnboardingRecord, @Body() dto: PublicSubmitFormDto) {
+  submit(
+    @CurrentOnboardingRecord() record: OnboardingRecord,
+    @Body() dto: PublicSubmitFormDto,
+  ) {
     return this.service.submit(record, dto);
   }
 
@@ -53,7 +71,12 @@ export class OnboardNotifyPublicController {
       limits: { fileSize: MAX_DOCUMENT_BYTES },
       fileFilter: (_req, file, cb) => {
         if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
-          cb(new BadRequestException('Only JPEG, PNG, WEBP or PDF files are accepted'), false);
+          cb(
+            new BadRequestException(
+              'Only JPEG, PNG, WEBP or PDF files are accepted',
+            ),
+            false,
+          );
           return;
         }
         cb(null, true);

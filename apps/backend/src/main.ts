@@ -1,5 +1,9 @@
 import { NestFactory, Reflector } from '@nestjs/core';
-import { ValidationPipe, ClassSerializerInterceptor, Logger } from '@nestjs/common';
+import {
+  ValidationPipe,
+  ClassSerializerInterceptor,
+  Logger,
+} from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -14,7 +18,10 @@ process.on('unhandledRejection', (reason) => {
   new Logger('Process').error(`Unhandled promise rejection: ${reason}`);
 });
 process.on('uncaughtException', (err) => {
-  new Logger('Process').error(`Uncaught exception: ${err?.message}`, err?.stack);
+  new Logger('Process').error(
+    `Uncaught exception: ${err?.message}`,
+    err?.stack,
+  );
 });
 
 async function bootstrap() {
@@ -32,8 +39,14 @@ async function bootstrap() {
   app.use(urlencoded({ extended: true, limit: '1mb' }));
 
   // CORS — restrict to configured origins in prod; allow all when unset (dev).
-  const origins = (process.env.CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
-  app.enableCors({ origin: origins.length ? origins : true, credentials: true });
+  const origins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  app.enableCors({
+    origin: origins.length ? origins : true,
+    credentials: true,
+  });
 
   // Behind a load balancer/reverse proxy the client IP arrives in X-Forwarded-For.
   // Trust the first proxy hop so per-IP rate limiting keys off the real client
@@ -71,7 +84,11 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document, {
     // Keeps the pasted bearer token across page reloads — a docs-UI convenience
     // only; it changes nothing about how the API itself behaves.
-    swaggerOptions: { persistAuthorization: true, displayRequestDuration: true, tagsSorter: 'alpha' },
+    swaggerOptions: {
+      persistAuthorization: true,
+      displayRequestDuration: true,
+      tagsSorter: 'alpha',
+    },
   });
 
   // Drain in-flight requests and close the DB pool cleanly on SIGTERM/SIGINT

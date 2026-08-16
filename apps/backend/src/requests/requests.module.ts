@@ -8,7 +8,12 @@ import { UsersModule } from '../users/users.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Request]), EmployeesModule, UsersModule, NotificationsModule],
+  imports: [
+    TypeOrmModule.forFeature([Request]),
+    EmployeesModule,
+    UsersModule,
+    NotificationsModule,
+  ],
   controllers: [RequestsController],
   providers: [RequestsService],
   exports: [RequestsService],

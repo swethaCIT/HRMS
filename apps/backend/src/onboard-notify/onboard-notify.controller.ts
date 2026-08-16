@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { OnboardNotifyService } from './onboard-notify.service';
 import { CreateOnboardingRecordDto } from './dto/create-onboarding-record.dto';
@@ -33,8 +42,16 @@ export class OnboardNotifyController {
   }
 
   @Get()
-  findAll(@Query('status') status?: OnboardStatus, @Query('limit') limit?: string, @Query('offset') offset?: string) {
-    return this.service.findAll(status, limit ? +limit : undefined, offset ? +offset : undefined);
+  findAll(
+    @Query('status') status?: OnboardStatus,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.service.findAll(
+      status,
+      limit ? +limit : undefined,
+      offset ? +offset : undefined,
+    );
   }
 
   @Get('field-catalog')
@@ -55,13 +72,21 @@ export class OnboardNotifyController {
 
   @Post(':id/review')
   @SkipAudit()
-  review(@Param('id') id: string, @Body() dto: ReviewDecisionDto, @CurrentUser() user: User) {
+  review(
+    @Param('id') id: string,
+    @Body() dto: ReviewDecisionDto,
+    @CurrentUser() user: User,
+  ) {
     return this.service.review(id, dto, actorOf(user));
   }
 
   @Post(':id/forward')
   @SkipAudit()
-  forward(@Param('id') id: string, @Body() dto: ForwardDecisionDto, @CurrentUser() user: User) {
+  forward(
+    @Param('id') id: string,
+    @Body() dto: ForwardDecisionDto,
+    @CurrentUser() user: User,
+  ) {
     return this.service.forward(id, dto, actorOf(user));
   }
 

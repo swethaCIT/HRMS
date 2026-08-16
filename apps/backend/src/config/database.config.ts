@@ -14,7 +14,9 @@ export function schemaFromUrl(url?: string): string | undefined {
   return m ? decodeURIComponent(m[1]) : undefined;
 }
 
-export const getDatabaseConfig = (config: ConfigService): TypeOrmModuleOptions => {
+export const getDatabaseConfig = (
+  config: ConfigService,
+): TypeOrmModuleOptions => {
   const isProd = config.get('NODE_ENV') === 'production';
 
   // Pool size per app instance. Supabase's transaction pooler (port 6543) allows
@@ -27,7 +29,7 @@ export const getDatabaseConfig = (config: ConfigService): TypeOrmModuleOptions =
     entities: [__dirname + '/../**/*.entity{.ts,.js}'],
     synchronize: !isProd,
     // Log only errors — logging every query slows each request and floods logs.
-    logging: ['error'] as ('error')[],
+    logging: ['error'] as 'error'[],
     // Surface slow queries (>2s) in logs so hot paths are visible before they hurt.
     maxQueryExecutionTime: 2000,
     // Recover from transient connection drops instead of crashing on boot/runtime.
@@ -63,10 +65,12 @@ export const getDatabaseConfig = (config: ConfigService): TypeOrmModuleOptions =
       schema: config.get<string>('DB_SCHEMA') || schemaFromUrl(url),
       ssl: { rejectUnauthorized: false },
       extra: {
-        ...(base.extra as Record<string, unknown>),
+        ...base.extra,
         // Supabase's transaction pooler (port 6543) does not support the
         // prepared statements node-postgres would otherwise use.
-        ...(url.includes('pgbouncer=true') ? { statement_timeout: undefined, max: Math.min(poolMax, 10) } : {}),
+        ...(url.includes('pgbouncer=true')
+          ? { statement_timeout: undefined, max: Math.min(poolMax, 10) }
+          : {}),
       },
     };
   }

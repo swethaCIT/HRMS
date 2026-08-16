@@ -7,7 +7,11 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Regularization]), NotificationsModule, UsersModule],
+  imports: [
+    TypeOrmModule.forFeature([Regularization]),
+    NotificationsModule,
+    UsersModule,
+  ],
   controllers: [RegularizationsController],
   providers: [RegularizationsService],
   exports: [RegularizationsService],

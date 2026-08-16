@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
 
 /** Metadata/reference only — actual bytes live in Supabase Storage via StorageService, never here. Mirrors documents/entities/document.entity.ts. */
 export interface OnboardDocumentMeta {

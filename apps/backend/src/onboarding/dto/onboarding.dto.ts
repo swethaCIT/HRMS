@@ -1,8 +1,19 @@
-import { IsDateString, IsEmail, IsNotEmpty, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
+import {
+  IsDateString,
+  IsEmail,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Length,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class InviteCandidateDto {
-  @ApiProperty({ description: "The candidate's personal email — the invite is sent here" })
+  @ApiProperty({
+    description: "The candidate's personal email — the invite is sent here",
+  })
   @IsEmail()
   personalEmail: string;
 

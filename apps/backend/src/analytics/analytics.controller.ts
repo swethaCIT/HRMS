@@ -29,7 +29,8 @@ export class AnalyticsController {
   @Get('directory')
   @ApiOperation({
     summary: 'Employee directory with live presence',
-    description: "Every employee with where they are TODAY (in office / remote / on leave / not in), derived from today's attendance row and any approved leave covering today, plus their pending request count. Cached 30s.",
+    description:
+      "Every employee with where they are TODAY (in office / remote / on leave / not in), derived from today's attendance row and any approved leave covering today, plus their pending request count. Cached 30s.",
   })
   directory() {
     return this.analytics.directory();
