@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert,
 } from 'react-native';
 import { employeeApi, projectApi, workItemApi } from '../../services/api';
+import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Avatar, BoardHeader } from './components';
 import { ALLOWED_CHILDREN, T, TYPE_META, WorkItemType } from './boardTheme';
@@ -73,7 +74,8 @@ export default function CreateWorkItemScreen({ route, navigation }: any) {
     } catch { /* fall through to the directory */ }
 
     try {
-      const { data } = await employeeApi.getAll();
+      // See fetchAllEmployees: the unpaged endpoint returns only 50.
+      const data = await fetchAllEmployees();
       if (Array.isArray(data)) {
         setPeople(data.map((e: any) => ({ id: e.id, name: `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId })));
       }

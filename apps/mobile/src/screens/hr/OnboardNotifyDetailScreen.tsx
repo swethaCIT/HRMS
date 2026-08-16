@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { T, TINT } from '../../data/hrData';
 import { onboardNotifyApi, employeeApi } from '../../services/api';
+import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { useLivePolling } from '../../utils/useLivePolling';
 
@@ -81,7 +82,8 @@ export default function OnboardNotifyDetailScreen({ route, navigation }: any) {
       setFieldCatalog(data.fields ?? []);
       setDefaults(data.defaultsByDepartment ?? {});
     }).catch(() => {});
-    employeeApi.getAll().then(({ data }) => {
+    // Paged: forwarding to a colleague past the first 50 was impossible.
+    fetchAllEmployees().then((data) => {
       const list: RecipientOption[] = (data ?? [])
         .filter((e: any) => e.user?.id)
         .map((e: any) => ({ id: e.id, userId: e.user.id, name: `${e.firstName} ${e.lastName}`, designation: e.designation }));

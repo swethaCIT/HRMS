@@ -6,6 +6,7 @@ import {
   PRIORITIES, STATUS_STYLE, APPROVAL_STYLE, buildTracker, Ticket,
 } from '../../data/ticketTaxonomy';
 import { ticketApi } from '../../services/api';
+import { getErrorMessage } from '../../utils/errorMessage';
 
 const DEPT_ICON: Record<string, string> = { HR: '🧑‍💼', IT: '💻', Admin: '🗂️', Others: '❓' };
 
@@ -14,6 +15,21 @@ const NEUTRAL_STATUS = { color: '#6B7280', bg: '#F3F4F6' };
 function statusStyleOf(status: string): { color: string; bg: string } {
   return (STATUS_STYLE as Record<string, { color: string; bg: string }>)[status] ?? NEUTRAL_STATUS;
 }
+
+/* Same idea as statusStyleOf: a ticket whose priority or approval isn't one of
+   the known values must render neutrally, not crash the whole list. Both of
+   these were previously dereferenced bare — `PRIORITIES.find(...)!` and
+   `APPROVAL_STYLE[t.approval]` — while the status lookup beside them had
+   already been hardened. */
+const NEUTRAL_PRIORITY = { key: '—' as any, color: '#6B7280', bg: '#F3F4F6' };
+const NEUTRAL_APPROVAL = { color: '#6B7280', bg: '#F3F4F6', icon: '—' };
+function priorityStyleOf(priority: string) {
+  return PRIORITIES.find(p => p.key === priority) ?? NEUTRAL_PRIORITY;
+}
+function approvalStyleOf(approval: string) {
+  return (APPROVAL_STYLE as Record<string, { color: string; bg: string; icon: string }>)[approval] ?? NEUTRAL_APPROVAL;
+}
+
 
 export default function TicketDetailScreen({ navigation, route }: any) {
   const ticket: Ticket | undefined = route?.params?.ticket;
@@ -29,9 +45,16 @@ export default function TicketDetailScreen({ navigation, route }: any) {
         style: 'destructive',
         onPress: async () => {
           setWithdrawing(true);
-          try { await ticketApi.cancel(ticket.id); } catch { /* offline: still leave the screen */ }
-          setWithdrawing(false);
-          navigation?.goBack();
+          try {
+            await ticketApi.cancel(ticket.id);
+            setWithdrawing(false);
+            navigation?.goBack();
+          } catch (e: any) {
+            // Previously this swallowed the error and went back anyway, so the
+            // ticket looked withdrawn while it was still open on the server.
+            setWithdrawing(false);
+            Alert.alert('Could not withdraw', getErrorMessage(e, 'The ticket is still open. Please try again.'));
+          }
         },
       },
     ]);
@@ -46,8 +69,8 @@ export default function TicketDetailScreen({ navigation, route }: any) {
   }
 
   const st      = statusStyleOf(ticket.status);
-  const ap      = APPROVAL_STYLE[ticket.approval];
-  const pri     = PRIORITIES.find(p => p.key === ticket.priority)!;
+  const ap      = approvalStyleOf(ticket.approval);
+  const pri     = priorityStyleOf(ticket.priority);
   const tracker = buildTracker(ticket);
   const canWithdraw = ticket.status === 'Open' || ticket.approval === 'Pending';
 

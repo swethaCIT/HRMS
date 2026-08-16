@@ -4,6 +4,7 @@ import {
   ActivityIndicator, Alert,
 } from 'react-native';
 import { employeeApi, projectApi } from '../../services/api';
+import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { T, avatarColor, initialsOf } from '../../data/managerData';
 import Icon from '../../components/Icon';
@@ -43,8 +44,9 @@ export default function AddTeamMembersScreen({ route, navigation }: any) {
   useEffect(() => {
     (async () => {
       try {
-        const { data } = await employeeApi.getAll();
-        const rows = Array.isArray(data) ? data : data?.data ?? [];
+        // Pages the whole directory — an unpaged call stops at 50, so anyone
+        // further down the list could never be found by the search box.
+        const rows = await fetchAllEmployees();
         setPeople(
           rows.map((e: any) => ({
             id: e.id,

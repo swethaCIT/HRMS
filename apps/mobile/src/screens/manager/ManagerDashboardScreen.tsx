@@ -459,5 +459,9 @@ function toTeamMember(p: DirectoryPerson): Partial<TeamMember> & { id: string; n
     presence: p.presence,
     checkIn: p.checkIn ? new Date(p.checkIn).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : undefined,
     pending: p.pendingRequests,
+    // The directory carries no project list. Send an empty array rather than
+    // omitting the key — TeamMemberDetailScreen maps over it. TeamScreen and
+    // PeopleScreen already pass `projects: []`; only this path was missing it.
+    projects: [],
   };
 }

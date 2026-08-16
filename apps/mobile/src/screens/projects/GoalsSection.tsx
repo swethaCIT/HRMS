@@ -15,12 +15,19 @@ export default function GoalsSection({ navigation }: { navigation: any }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [mine, setMine] = useState<{ total: number; active: number } | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
+    let failed = false;
     try {
       const { data } = await projectApi.list();
       if (Array.isArray(data)) setProjects(data as ProjectSummary[]);
-    } catch { /* dashboard stays usable offline */ }
+    } catch {
+      // The dashboard stays usable, but remember that this failed — otherwise
+      // an outage renders as the confident "No project boards yet" below.
+      failed = true;
+    }
+    setLoadFailed(failed);
     try {
       const { data } = await workItemApi.mine();
       setMine(data?.stats ?? null);
@@ -43,8 +50,12 @@ export default function GoalsSection({ navigation }: { navigation: any }) {
         <TouchableOpacity style={st.emptyCard} activeOpacity={0.85} onPress={() => navigation?.navigate('Projects')}>
           <View style={st.emptyIcon}><Icon name="briefcase" size={18} color={T.primary} /></View>
           <View style={{ flex: 1 }}>
-            <Text style={st.emptyTitle}>No project boards yet</Text>
-            <Text style={st.emptySub}>Epics, sprints and reports live here.</Text>
+            <Text style={st.emptyTitle}>
+              {loadFailed ? 'Could not load project boards' : 'No project boards yet'}
+            </Text>
+            <Text style={st.emptySub}>
+              {loadFailed ? 'Tap to retry — you may have boards that did not load.' : 'Epics, sprints and reports live here.'}
+            </Text>
           </View>
           <Icon name="chevron-right" size={20} color={T.faint} />
         </TouchableOpacity>

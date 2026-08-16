@@ -1,27 +1,56 @@
 # HRMS — Status, Bugs and Remaining Work
 
-**Generated:** 10 August 2026 · **Commit:** `1c0beb7` · **Branch:** `main` (clean, pushed)
+**Updated:** 16 August 2026 · **Branch:** `fix/mobile-critical-bugs`
+*(original audit: 10 August 2026, commit `1c0beb7`)*
 
 ---
 
 ## The one-paragraph version
 
-The **backend is genuinely proven** — 151/151 API assertions pass against the live Supabase
-database, covering 116 of 121 endpoints with real role-based tokens. The **mobile app is not**.
-No screen has ever been rendered (no Android SDK / Java 17 on the dev machine), and a static
-audit found **7 critical and 10 high-severity issues** in it. Several screens still render
-fabricated data as if it were the user's own — most seriously, **the payslip screen shows a
-made-up ₹88,150 salary to anyone whose data fails to load**. The work below is ordered so the
-things that mislead or break users come first.
+The **backend is genuinely proven** — 171/171 API assertions pass against the live Supabase
+database, covering 124 of 129 endpoints with real role-based tokens. On the **mobile side**, the
+10 August audit found **7 critical and 10 high-severity issues**; **6 critical and 8 high are now
+fixed** — every screen that rendered fabricated data as the user's own, every silent write
+failure, and the crash on the manager dashboard. What remains is one large piece of work (the
+Timesheet tab, §1.2) and polish. The fixes typecheck clean and each code path was read end to
+end, but **no screen has ever been rendered** (no Android SDK / Java 17 on the dev machine) —
+that remains the real gap, and running the app will find more.
 
 | Area | State |
 |---|---|
-| Backend API | ✅ Verified live — 151/151 assertions, 116/121 endpoints |
-| Database | ✅ 25 tables, 3 migrations applied, seeded |
+| Backend API | ✅ Verified live — 171/171 assertions, 124/129 endpoints |
+| Database | ✅ 31 tables, 5 migrations applied, seeded |
 | Security / RBAC | ✅ Verified live, including negative cases |
-| Audit logging | ✅ Working, 285 entries recorded |
-| Mobile app | ❌ **Never rendered.** 7 critical + 10 high issues found by audit |
+| Audit logging | ✅ Working |
+| Onboard Notify | ✅ Full lifecycle + token security verified live |
+| Mobile app | ⚠️ **Never rendered.** 6/7 critical and 8/10 high issues fixed |
 | Production readiness | ❌ Credentials, refresh tokens, CI all outstanding |
+
+---
+
+## Fixed on 16 August — mobile bug sweep
+
+Each item was fixed by reading the code path end to end; both workspaces typecheck clean and
+the backend halves were verified against the live database.
+
+| # | Was | Now |
+|---|---|---|
+| 1.1 | Payslip initialised to a fabricated ₹88,150 slip that survived a missing employee, a thrown request **and** an empty result | No sample slip exists at all. Explicit loading / empty / error states. The fixed 30/22/8 attendance block is hidden rather than invented |
+| 1.3 | HR inbox seeded with 5 invented requests, restored on every sign-out and 401 | Starts empty; a failed fetch says so instead of presenting a confident empty inbox |
+| 1.4 | Tapping anyone in AWAY TODAY crashed — `projects.map` of undefined | Guarded at the read, **and** the adapter now passes `projects: []` like its two siblings |
+| 1.5 | Role change / deactivate / remove-user kept the optimistic change on failure — an admin could promote someone against a 403 and watch it "succeed" | Each reverts and surfaces the error |
+| 1.6 | Withdrawing a ticket swallowed the error and navigated back; the ticket stayed open | Stays put and reports the failure |
+| 1.7 | Tickets tab seeded with 4 invented tickets, retained on any failure | Starts empty; the status counts are real |
+| 2.1 | `requestApi.issue(...).catch(() => {})` fired from **inside a reducer** — impure, and 401s discarded | Proper thunks with revert-on-failure, mirroring `approvalsSlice` |
+| 2.2 | `Attendance: '94%'` and `My Assets: '03'` were string literals; THIS WEEK painted every past weekday green; "See All" was dead | All from the employee's own records; green now means actually attended; the control navigates |
+| 2.3 | Hardcoded MacBook/mouse/chair register kept when the employee had **zero** assets; avatar hardcoded to `AD` | Real assets only, with an empty state; real initials |
+| 2.5 | People-pickers filtered client-side over an unpaged call capped at 50 — the 51st colleague was unfindable | `fetchAllEmployees()` pages the directory; applied at 4 call sites |
+| 2.6 | "Assigned to" was `disabled` but styled like the tappable Priority row beside it — work items could never be assigned from mobile | Tappable picker, paged, with unassign |
+| 2.8 | `PRIORITIES.find(...)!` and `APPROVAL_STYLE[...]` dereferenced bare; also `STATE_META[...]` in two more places | Neutral fallbacks, matching the already-hardened status lookup |
+| 2.9 | Work Mode and Notify-To collected, shown in the review step, then dropped from the POST | Stored end-to-end (DTO + entity + migration), **verified live**. The fake "add attachment" button, which appended a literal `Screenshot_N.png`, now says attachments aren't supported yet |
+
+**Still open from the audit:** §1.2 (Timesheet is entirely mock — the largest remaining piece),
+§2.4 (leave calendar mock colours), §2.7 partially, §2.10 (payslip export buttons are alerts).
 
 ---
 

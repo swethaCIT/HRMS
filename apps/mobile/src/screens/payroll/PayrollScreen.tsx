@@ -63,33 +63,27 @@ interface PaySlip {
   earnings: LineItem[];
   deductions: LineItem[];
   employerContrib: LineItem[];
-  attendance: { totalDays: number; paidDays: number; present: number; paidLeaves: number; lop: number; weekOffs: number };
+  /**
+   * Optional on purpose: the payroll API carries no day-count breakdown, so
+   * there is nothing real to show here. It used to be pinned to a fixed
+   * 30/22/8 even on the success path, which read as this employee's actual
+   * attendance. Absent means the section is hidden rather than invented.
+   */
+  attendance?: PaySlipAttendance | null;
 }
 
-/* sample current-month slip (replace with API) */
-const CURRENT: PaySlip = {
-  month: 5, year: 2026, status: 'Paid', paidOn: '30 Jun 2026',
-  earnings: [
-    { label: 'Basic Salary',        amount: 50000, note: '50% of CTC' },
-    { label: 'House Rent Allowance', amount: 25000, note: 'HRA' },
-    { label: 'Special Allowance',   amount: 15000 },
-    { label: 'Medical Allowance',   amount: 1250 },
-    { label: 'Conveyance Allowance', amount: 1600 },
-    { label: 'LTA',                 amount: 4000, note: 'Leave Travel' },
-    { label: 'Performance Bonus',   amount: 8000 },
-  ],
-  deductions: [
-    { label: 'Provident Fund (PF)', amount: 6000, note: '12% of Basic' },
-    { label: 'Income Tax (TDS)',    amount: 9500 },
-    { label: 'Professional Tax',    amount: 200 },
-    { label: 'Health Insurance',    amount: 800 },
-  ],
-  employerContrib: [
-    { label: 'Employer PF',         amount: 6000 },
-    { label: 'Gratuity',            amount: 2404 },
-  ],
-  attendance: { totalDays: 30, paidDays: 30, present: 22, paidLeaves: 0, lop: 0, weekOffs: 8 },
-};
+interface PaySlipAttendance {
+  totalDays: number; paidDays: number; present: number; paidLeaves: number; lop: number; weekOffs: number;
+}
+
+/**
+ * What the screen is currently able to show. There is deliberately no sample
+ * payslip to fall back on: this screen previously initialised with a fabricated
+ * ₹88,150 slip that survived a missing employee, a thrown request AND an empty
+ * result, so anyone whose data failed to load was shown a complete, official-
+ * looking payslip that was not theirs.
+ */
+type LoadState = 'loading' | 'ready' | 'empty' | 'error';
 
 /** Salary history row (net pay per month), built from the employee's own payslips. */
 interface HistoryRow { month: number; year: number; net: number; status: 'Paid' | 'Processing' }
@@ -105,12 +99,13 @@ const fmtJoinDate = (d?: string | null) =>
 /* ════════════════════════════════════════════════════════ */
 export default function PayrollScreen({ navigation }: any) {
   const employee = useSelector((st: RootState) => st.auth.employee);
-  const [month, setMonth]       = useState(CURRENT.month);
-  const [year, setYear]         = useState(CURRENT.year);
+  const [month, setMonth]       = useState(new Date().getMonth());
+  const [year, setYear]         = useState(new Date().getFullYear());
   const [picker, setPicker]     = useState<null | 'month' | 'year'>(null);
-  const [slip, setSlip]         = useState<PaySlip>(CURRENT);
-  const [offline, setOffline]   = useState(false);
+  const [slip, setSlip]         = useState<PaySlip | null>(null);
+  const [state, setState]       = useState<LoadState>('loading');
   const [history, setHistory]   = useState<HistoryRow[]>([]);
+  const offline = state === 'error';
 
   /**
    * Identity and bank rows come from the signed-in user's own employee record.
@@ -134,13 +129,14 @@ export default function PayrollScreen({ navigation }: any) {
 
   // Pull the latest real payslip; rebuild the slip from the DB figures.
   useEffect(() => {
-    if (!employee?.id) return;
+    // No employee record on the session means there is nothing to show. This
+    // used to return early leaving the fabricated slip on screen with no banner.
+    if (!employee?.id) { setSlip(null); setHistory([]); setState('empty'); return; }
     (async () => {
       try {
         const { data } = await payrollApi.getByEmployee(employee.id);
         const rows = Array.isArray(data) ? data : data ? [data] : [];
         const p = rows[0];
-        setOffline(false);
         // Real salary history for THIS employee, newest first. It was previously
         // six hardcoded months of ~₹88k shown to everyone regardless of their pay.
         setHistory(
@@ -167,22 +163,32 @@ export default function PayrollScreen({ navigation }: any) {
               { label: 'Income Tax (TDS)', amount: n(p.tax) },
             ],
             employerContrib: [],
-            attendance: CURRENT.attendance,
+            attendance: null,
           });
           setMonth((n(p.month) || 6) - 1);
           setYear(n(p.year) || 2026);
+          setState('ready');
+        } else {
+          // The request succeeded and this employee genuinely has no payslips.
+          setSlip(null);
+          setState('empty');
         }
-      } catch { setOffline(true); /* keep mock */ }
+      } catch {
+        // Never fall back to sample figures — say so instead.
+        setSlip(null);
+        setHistory([]);
+        setState('error');
+      }
     })();
   }, [employee?.id]);
 
-  const grossEarnings = useMemo(() => slip.earnings.reduce((s, e) => s + e.amount, 0), [slip]);
-  const totalDeduct   = useMemo(() => slip.deductions.reduce((s, d) => s + d.amount, 0), [slip]);
+  const grossEarnings = useMemo(() => (slip?.earnings ?? []).reduce((s, e) => s + e.amount, 0), [slip]);
+  const totalDeduct   = useMemo(() => (slip?.deductions ?? []).reduce((s, d) => s + d.amount, 0), [slip]);
   const netPay        = grossEarnings - totalDeduct;
 
   /* donut: composition of gross earnings (derived from the slip) */
   const DONUT_COLORS = ['#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#A855F7'];
-  const donutSegments: Segment[] = slip.earnings
+  const donutSegments: Segment[] = (slip?.earnings ?? [])
     .filter(e => e.amount > 0)
     .map((e, i) => ({ label: e.label, value: e.amount, color: DONUT_COLORS[i % DONUT_COLORS.length] }));
 
@@ -240,13 +246,23 @@ export default function PayrollScreen({ navigation }: any) {
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
-        {offline && (
-          <View style={s.offline}>
-            <View style={s.offlineDot} />
-            <Text style={s.offlineTx}>Backend unreachable · showing demo data</Text>
+        {/* No payslip to show. Previously this screen filled the gap with a
+            sample slip, so a failed load looked exactly like a real payslip. */}
+        {!slip ? (
+          <View style={s.blankCard}>
+            <Text style={s.blankTitle}>
+              {state === 'loading' ? 'Loading your payslip…'
+                : state === 'error' ? 'Could not load your payslip'
+                : 'No payslip yet'}
+            </Text>
+            <Text style={s.blankBody}>
+              {state === 'loading' ? ' '
+                : state === 'error' ? 'We could not reach the server. Pull down or try again shortly — nothing below is your data until it loads.'
+                : 'Once payroll has been processed for you, your payslip will appear here.'}
+            </Text>
           </View>
-        )}
-
+        ) : (
+        <>
         {/* ── Net Pay hero ── */}
         <View style={s.netCard}>
           <View style={s.netTop}>
@@ -351,27 +367,35 @@ export default function PayrollScreen({ navigation }: any) {
           ))}
         </View>
 
-        {/* ── Attendance ── */}
-        <View style={s.card}>
-          <Text style={s.cardTitle}>ATTENDANCE (THIS CYCLE)</Text>
-          <View style={s.attGrid}>
-            {[
-              { label: 'Paid Days',   value: slip.attendance.paidDays,  color: '#4F46E5' },
-              { label: 'Present',     value: slip.attendance.present,   color: '#10B981' },
-              { label: 'Paid Leaves', value: slip.attendance.paidLeaves, color: '#06B6D4' },
-              { label: 'LOP Days',    value: slip.attendance.lop,       color: '#EF4444' },
-              { label: 'Week-offs',   value: slip.attendance.weekOffs,  color: '#F59E0B' },
-              { label: 'Total Days',  value: slip.attendance.totalDays, color: '#6B7280' },
-            ].map(a => (
-              <View key={a.label} style={s.attCell}>
-                <Text style={[s.attValue, { color: a.color }]}>{a.value}</Text>
-                <Text style={s.attLabel}>{a.label}</Text>
-              </View>
-            ))}
+        {/* ── Attendance ── only when payroll actually carries the day counts.
+             The API has no such fields today, so this stays hidden rather than
+             showing a fixed 30/22/8 as if it were this person's attendance. */}
+        {slip.attendance && (
+          <View style={s.card}>
+            <Text style={s.cardTitle}>ATTENDANCE (THIS CYCLE)</Text>
+            <View style={s.attGrid}>
+              {[
+                { label: 'Paid Days',   value: slip.attendance.paidDays,  color: '#4F46E5' },
+                { label: 'Present',     value: slip.attendance.present,   color: '#10B981' },
+                { label: 'Paid Leaves', value: slip.attendance.paidLeaves, color: '#06B6D4' },
+                { label: 'LOP Days',    value: slip.attendance.lop,       color: '#EF4444' },
+                { label: 'Week-offs',   value: slip.attendance.weekOffs,  color: '#F59E0B' },
+                { label: 'Total Days',  value: slip.attendance.totalDays, color: '#6B7280' },
+              ].map(a => (
+                <View key={a.label} style={s.attCell}>
+                  <Text style={[s.attValue, { color: a.color }]}>{a.value}</Text>
+                  <Text style={s.attLabel}>{a.label}</Text>
+                </View>
+              ))}
+            </View>
           </View>
-        </View>
+        )}
+        </>
+        )}
 
-        {/* ── Employee details ── (from the signed-in user's own record) */}
+        {/* ── Employee details ── (from the signed-in user's own record).
+             Outside the payslip block on purpose: identity and bank rows come
+             from the employee record, so they stay useful with no payslip. */}
         <View style={s.card}>
           <Text style={s.cardTitle}>EMPLOYEE DETAILS</Text>
           {employeeDetails.map(([k, v]) => (
@@ -507,6 +531,11 @@ const s = StyleSheet.create({
   filterArrow:  { fontSize: 12, color: 'rgba(255,255,255,0.7)' },
 
   scroll: { flex: 1 },
+
+  /* empty / error state — shown instead of a payslip, never alongside one */
+  blankCard: { backgroundColor: '#FFF', borderRadius: 14, padding: 20, marginHorizontal: 16, marginTop: 16, alignItems: 'center', gap: 6 },
+  blankTitle: { fontSize: 15, fontWeight: '700', color: '#1F2937', textAlign: 'center' },
+  blankBody: { fontSize: 13, color: '#6B7280', textAlign: 'center', lineHeight: 19 },
 
   /* offline banner */
   offline: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginHorizontal: 16, marginTop: 12 },
