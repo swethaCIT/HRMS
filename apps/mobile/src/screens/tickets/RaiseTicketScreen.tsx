@@ -63,6 +63,11 @@ export default function RaiseTicketScreen({ navigation, route }: any) {
         subCategory,
         priority,
         description: description.trim(),
+        // Collected by the form and shown in the review step. These used to be
+        // dropped silently at the POST, so the raiser's answers never left the
+        // phone.
+        workMode,
+        notifyTo: notify.map((p) => p.name).join(', ') || undefined,
       });
       Alert.alert('Ticket submitted', 'Your ticket has been raised and is awaiting approval.', [
         // 'MyTickets' is reachable from every role (unlike the 'Tickets' tab,
@@ -236,7 +241,10 @@ export default function RaiseTicketScreen({ navigation, route }: any) {
               <Text style={s.label}>ATTACHMENTS (OPTIONAL)</Text>
               <TouchableOpacity
                 style={s.attachBtn}
-                onPress={() => setAttach(prev => [...prev, `Screenshot_${prev.length + 1}.png`])}
+                onPress={() => Alert.alert(
+                  'Attachments not available yet',
+                  'Files cannot be attached from the app yet. Describe the problem in the description, and IT will ask for a screenshot if they need one.',
+                )}
               >
                 <Text style={s.attachIcon}>📎</Text>
                 <Text style={s.attachText}>Add attachment</Text>

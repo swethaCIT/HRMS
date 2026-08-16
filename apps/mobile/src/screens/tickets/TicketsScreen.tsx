@@ -38,73 +38,46 @@ function statusStyleOf(status: string): { color: string; bg: string } {
   return (STATUS_STYLE as Record<string, { color: string; bg: string }>)[status] ?? NEUTRAL_STATUS;
 }
 
-const INITIAL: Ticket[] = [
-  {
-    id: 'TKT-1043', subject: 'Laptop not powering on after update',
-    dept: 'IT', category: 'Hardware', subCategory: 'Laptop Issue',
-    priority: 'High', status: 'In Progress', approval: 'Approved',
-    createdAt: '26 Jun 2026', agent: 'IT Helpdesk',
-    description: 'My laptop does not power on after the latest Windows update. The charging light blinks but the screen stays black even after a hard reset.',
-    notify: ['Karthik R.', 'Priya S.'],
-    timeline: [
-      { label: 'Ticket submitted',        at: '26 Jun 2026, 09:12 AM', by: 'You' },
-      { label: 'Approved by HOD',         at: '26 Jun 2026, 10:05 AM', by: 'Manager' },
-      { label: 'Assigned to IT Helpdesk', at: '26 Jun 2026, 10:30 AM', by: 'System' },
-      { label: 'Diagnosis in progress',   at: '26 Jun 2026, 02:15 PM', by: 'IT Helpdesk', note: 'Motherboard check scheduled.' },
-    ],
-  },
-  {
-    id: 'TKT-1039', subject: 'Form 16 for FY 2025-26 not available',
-    dept: 'HR', category: 'Payroll & Benefits', subCategory: 'Form 16',
-    priority: 'Medium', status: 'Open', approval: 'Pending',
-    createdAt: '24 Jun 2026',
-    description: 'Form 16 for the financial year 2025-26 is not showing up in the payroll portal. Need it for filing income tax returns.',
-    notify: ['Priya S.'],
-    timeline: [
-      { label: 'Ticket submitted',  at: '24 Jun 2026, 04:40 PM', by: 'You' },
-      { label: 'Awaiting approval', at: null },
-    ],
-  },
-  {
-    id: 'TKT-1031', subject: 'VPN access request for remote work',
-    dept: 'IT', category: 'Access Management', subCategory: 'VPN Access',
-    priority: 'Low', status: 'Resolved', approval: 'Approved',
-    createdAt: '20 Jun 2026', agent: 'Network Team',
-    description: 'Requesting VPN access to connect to internal resources while working remotely.',
-    timeline: [
-      { label: 'Ticket submitted',        at: '20 Jun 2026, 11:00 AM', by: 'You' },
-      { label: 'Approved by HOD',         at: '20 Jun 2026, 12:30 PM', by: 'Manager' },
-      { label: 'Assigned to Network Team', at: '20 Jun 2026, 01:00 PM', by: 'System' },
-      { label: 'VPN access granted',      at: '21 Jun 2026, 09:45 AM', by: 'Network Team', note: 'Credentials shared over secure email.' },
-    ],
-  },
-  {
-    id: 'TKT-1024', subject: 'Reset password for HRMS portal',
-    dept: 'Admin', category: 'User Management', subCategory: 'Reset Password',
-    priority: 'Critical', status: 'Closed', approval: 'Rejected',
-    createdAt: '15 Jun 2026', agent: 'Admin',
-    description: 'Unable to log in to the HRMS portal. Requesting a password reset.',
-    timeline: [
-      { label: 'Ticket submitted', at: '15 Jun 2026, 08:20 AM', by: 'You' },
-      { label: 'Rejected',         at: '15 Jun 2026, 09:00 AM', by: 'Admin', note: 'Use the self-service "Forgot Password" link instead.' },
-    ],
-  },
-];
+/* Same idea as statusStyleOf: a ticket whose priority or approval isn't one of
+   the known values must render neutrally, not crash the whole list. Both of
+   these were previously dereferenced bare — `PRIORITIES.find(...)!` and
+   `APPROVAL_STYLE[t.approval]` — while the status lookup beside them had
+   already been hardened. */
+const NEUTRAL_PRIORITY = { key: '—' as any, color: '#6B7280', bg: '#F3F4F6' };
+const NEUTRAL_APPROVAL = { color: '#6B7280', bg: '#F3F4F6', icon: '—' };
+function priorityStyleOf(priority: string) {
+  return PRIORITIES.find(p => p.key === priority) ?? NEUTRAL_PRIORITY;
+}
+function approvalStyleOf(approval: string) {
+  return (APPROVAL_STYLE as Record<string, { color: string; bg: string; icon: string }>)[approval] ?? NEUTRAL_APPROVAL;
+}
+
+
+/**
+ * Starts empty. This list used to be seeded with four invented tickets
+ * (TKT-1043 "Laptop not powering on" and friends) which were also retained on
+ * any fetch failure — so the first thing an employee saw on this tab, and
+ * every count in the Open/In-Progress/Resolved strip, was fabricated.
+ */
 
 const FILTERS: ('All' | TicketStatus)[] = ['All', 'Open', 'In Progress', 'Resolved', 'Closed'];
 
 export default function TicketsScreen({ navigation }: any) {
-  const [tickets, setTickets] = useState<Ticket[]>(INITIAL);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
   const [filter, setFilter]   = useState<'All' | TicketStatus>('All');
   const [offline, setOffline] = useState(false);
 
-  /* fetch my real tickets on mount (fall back to mock when offline) */
+  /* fetch my real tickets on mount; show nothing rather than fixtures on failure */
   const loadTickets = React.useCallback(async () => {
     try {
       const { data } = await ticketApi.getMine();
-      if (Array.isArray(data)) setTickets(data.map(mapTicket));
+      setTickets(Array.isArray(data) ? data.map(mapTicket) : []);
       setOffline(false);
-    } catch { setOffline(true); /* keep mock */ }
+    } catch {
+      // Show nothing rather than stale fixtures, and say the load failed.
+      setTickets([]);
+      setOffline(true);
+    }
   }, []);
 
   /* Refetch on focus, then keep polling every 15s while this screen stays
@@ -177,20 +150,24 @@ export default function TicketsScreen({ navigation }: any) {
         {offline && (
           <View style={s.offline}>
             <View style={s.offlineDot} />
-            <Text style={s.offlineTx}>Backend unreachable · showing demo data</Text>
+            <Text style={s.offlineTx}>Could not load your tickets · this list may be incomplete</Text>
           </View>
         )}
         {visible.length === 0 && (
           <View style={s.empty}>
             <Text style={{ fontSize: 38 }}>🎫</Text>
-            <Text style={s.emptyText}>No {filter !== 'All' ? filter.toLowerCase() : ''} tickets</Text>
+            <Text style={s.emptyText}>
+              {offline
+                ? 'Your tickets could not be loaded'
+                : `No ${filter !== 'All' ? filter.toLowerCase() + ' ' : ''}tickets`}
+            </Text>
           </View>
         )}
 
         {visible.map(t => {
           const st  = statusStyleOf(t.status);
-          const pri = PRIORITIES.find(p => p.key === t.priority)!;
-          const ap  = APPROVAL_STYLE[t.approval];
+          const pri = priorityStyleOf(t.priority);
+          const ap  = approvalStyleOf(t.approval);
           return (
             <TouchableOpacity
               key={t.id}

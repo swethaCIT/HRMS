@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
-import { issue, rejectRequest, issueAllPending, fetchHRRequests } from '../../store/slices/hrRequestsSlice';
+import { decideHRRequest, issueAllPendingHRRequests, clearActionError, fetchHRRequests } from '../../store/slices/hrRequestsSlice';
 import { useLivePolling } from '../../utils/useLivePolling';
 import { initialsOf, avatarColor } from '../../data/managerData';
 import { T, HR_KIND_META, TINT, HRRequestStatus } from '../../data/hrData';
@@ -24,6 +24,8 @@ const TABS: { key: Tab; label: string }[] = [
 export default function RequestsScreen({ navigation }: any) {
   const dispatch = useDispatch<AppDispatch>();
   const items = useSelector((s: RootState) => s.hrRequests.items);
+  const loadFailed = useSelector((s: RootState) => s.hrRequests.loadFailed);
+  const actionError = useSelector((s: RootState) => s.hrRequests.actionError);
   const [tab, setTab] = useState<Tab>('pending');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,19 +48,34 @@ export default function RequestsScreen({ navigation }: any) {
   const visible = items.filter((i) => i.status === (tab as HRRequestStatus));
   const animate = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
-  const onIssue = (id: string) => { animate(); dispatch(issue(id)); };
+  // Every write goes through the thunk so a rejected server call reverts the
+  // row instead of leaving HR looking at a change that never landed.
+  const onIssue = (id: string) => { animate(); dispatch(decideHRRequest({ id, decision: 'issue' })); };
   const onReject = (id: string) =>
     Alert.alert('Reject request', 'Reject this request?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Reject', style: 'destructive', onPress: () => { animate(); dispatch(rejectRequest(id)); } },
+      { text: 'Reject', style: 'destructive', onPress: () => { animate(); dispatch(decideHRRequest({ id, decision: 'reject' })); } },
     ]);
   const onIssueAll = () => {
     if (!counts.pending) return;
     Alert.alert('Process all', `Process all ${counts.pending} pending requests?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Process all', onPress: () => { animate(); dispatch(issueAllPending()); } },
+      { text: 'Process all', onPress: async () => {
+        animate();
+        const r = await dispatch(issueAllPendingHRRequests()).unwrap();
+        if (r.succeeded < r.attempted) {
+          Alert.alert('Partly processed', `${r.succeeded} of ${r.attempted} went through. The rest were put back — check your connection and try again.`);
+        }
+      } },
     ]);
   };
+
+  // Surface a write that did not reach the server, once.
+  useEffect(() => {
+    if (!actionError) return;
+    Alert.alert('That change did not save', actionError);
+    dispatch(clearActionError());
+  }, [actionError, dispatch]);
 
   return (
     <View style={st.root}>
@@ -96,8 +113,14 @@ export default function RequestsScreen({ navigation }: any) {
       >
         {visible.length === 0 && (
           <View style={st.empty}>
-            <Text style={{ fontSize: 40 }}>{tab === 'pending' ? '🎉' : '📭'}</Text>
-            <Text style={st.emptyTx}>{tab === 'pending' ? 'All caught up — no pending requests' : `No ${tab} requests`}</Text>
+            {/* "Nothing here" and "we could not load it" look identical to a
+                user, so say which one it is. */}
+            <Text style={{ fontSize: 40 }}>{loadFailed ? '⚠️' : tab === 'pending' ? '🎉' : '📭'}</Text>
+            <Text style={st.emptyTx}>
+              {loadFailed
+                ? 'Could not load requests. This list may be incomplete — pull down to retry.'
+                : tab === 'pending' ? 'All caught up — no pending requests' : `No ${tab} requests`}
+            </Text>
           </View>
         )}
         {visible.map((it) => {

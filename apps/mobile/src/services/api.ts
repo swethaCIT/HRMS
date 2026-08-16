@@ -85,10 +85,33 @@ export const ticketApi = {
 };
 
 export const employeeApi = {
-  getAll: () => api.get('/employees'),
+  getAll: (params?: { limit?: number; offset?: number }) => api.get('/employees', { params }),
   getOne: (id: string) => api.get(`/employees/${id}`),
   update: (id: string, data: any) => api.patch(`/employees/${id}`, data),
 };
+
+/** The server's MAX_LIMIT (common/utils/pagination.ts). Asking for more is clamped. */
+const EMPLOYEE_PAGE_SIZE = 200;
+
+/**
+ * Every employee, following the pagination rather than taking the first page.
+ *
+ * `/employees` clamps an unpaged request to 50 rows. The people-pickers filter
+ * client-side, so on an org with more than 50 people, searching for the 51st
+ * colleague silently returned "No one matches" — the person was simply never
+ * fetched. Pages until the server returns a short page, with a hard stop so a
+ * misbehaving endpoint can't spin forever.
+ */
+export async function fetchAllEmployees(): Promise<any[]> {
+  const all: any[] = [];
+  for (let page = 0; page < 25; page++) {
+    const { data } = await employeeApi.getAll({ limit: EMPLOYEE_PAGE_SIZE, offset: page * EMPLOYEE_PAGE_SIZE });
+    const rows = Array.isArray(data) ? data : [];
+    all.push(...rows);
+    if (rows.length < EMPLOYEE_PAGE_SIZE) break;
+  }
+  return all;
+}
 
 export const attendanceApi = {
   checkIn: (employeeId: string, mode: 'office' | 'wfh' = 'office') =>

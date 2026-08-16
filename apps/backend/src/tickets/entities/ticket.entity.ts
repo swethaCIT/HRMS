@@ -52,6 +52,14 @@ export class Ticket {
   @Column({ type: 'text', nullable: true })
   decisionNote: string;
 
+  /** Where the raiser was working when they hit the problem. */
+  @Column({ nullable: true })
+  workMode: string;
+
+  /** People the raiser asked to keep informed (display names, comma-separated). */
+  @Column({ type: 'text', nullable: true })
+  notifyTo: string;
+
   @CreateDateColumn()
   createdAt: Date;
 

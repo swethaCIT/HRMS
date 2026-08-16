@@ -107,7 +107,11 @@ export default function TeamMemberDetailScreen({ route, navigation }: any) {
         <View style={st.card}>
           <Text style={st.cardTitle}>Current Projects</Text>
           <View style={st.tagWrap}>
-            {m.projects.map((p) => (
+            {/* Guarded: the manager dashboard's adapter builds its param
+                object without a `projects` key, so this was
+                "Cannot read property 'map' of undefined" on every tap
+                from AWAY TODAY. */}
+            {(m.projects ?? []).map((p) => (
               <View key={p} style={st.projTag}><Text style={st.projTagTx}>{p}</Text></View>
             ))}
           </View>

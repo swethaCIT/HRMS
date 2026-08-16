@@ -5,6 +5,7 @@ import {
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { assetApi } from '../../services/api';
+import { initialsOf, avatarColor } from '../../data/managerData';
 
 /* ── Types ── */
 type AssetStatus = 'Active' | 'Returned';
@@ -41,24 +42,13 @@ interface Asset {
   emoji: string;
 }
 
-/* ── Mock data (replace with API) ── */
-const ASSETS: Asset[] = [
-  {
-    id: '1', name: 'MacBook Pro 14"', category: 'Laptop', brand: 'Apple',
-    serial: 'MBP-2024-00142', assetId: 'AST-00089', assignedOn: '12 Jan 2025',
-    condition: 'Good', status: 'Active', emoji: '💻',
-  },
-  {
-    id: '2', name: 'Wireless Mouse', category: 'Peripheral', brand: 'Logitech',
-    serial: 'LGT-MX-00341', assetId: 'AST-00090', assignedOn: '12 Jan 2025',
-    condition: 'Good', status: 'Active', emoji: '🖱️',
-  },
-  {
-    id: '3', name: 'Ergonomic Chair', category: 'Furniture', brand: 'Herman Miller',
-    serial: 'CHR-2024-0021', assetId: 'AST-00045', assignedOn: '08 Jan 2025',
-    condition: 'Fair', status: 'Active', emoji: '🪑',
-  },
-];
+/**
+ * No sample register. This screen used to start with a MacBook, a mouse and a
+ * chair, and only replaced them when `data.length` was truthy — so an employee
+ * with zero assets, or any failed request, was shown three items they had
+ * never been issued, complete with serial numbers.
+ */
+type LoadState = 'loading' | 'ready' | 'error';
 
 /* ── Condition colour map ── */
 const CONDITION_COLOR: Record<Condition, string> = {
@@ -70,18 +60,26 @@ const CONDITION_COLOR: Record<Condition, string> = {
 
 export default function AssetsScreen({ navigation }: any) {
   const employee = useSelector((st: RootState) => st.auth.employee);
-  const [assets, setAssets] = useState<Asset[]>(ASSETS);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [state, setState] = useState<LoadState>('loading');
 
   useEffect(() => {
-    if (!employee?.id) return;
+    if (!employee?.id) { setAssets([]); setState('ready'); return; }
     (async () => {
       try {
         const { data } = await assetApi.getByEmployee(employee.id);
-        if (Array.isArray(data) && data.length) setAssets(data.map(mapAsset));
-      } catch { /* keep mock */ }
+        // An empty array is a real answer — "you have no assets" — not a
+        // reason to fall back to fixtures.
+        setAssets(Array.isArray(data) ? data.map(mapAsset) : []);
+        setState('ready');
+      } catch {
+        setAssets([]);
+        setState('error');
+      }
     })();
   }, [employee?.id]);
 
+  const employeeName = `${employee?.firstName ?? ''} ${employee?.lastName ?? ''}`.trim() || 'You';
   const total    = assets.length;
   const active   = useMemo(() => assets.filter(a => a.status === 'Active').length, [assets]);
   const returned = useMemo(() => assets.filter(a => a.status === 'Returned').length, [assets]);
@@ -100,7 +98,10 @@ export default function AssetsScreen({ navigation }: any) {
           <Text style={s.backArrow}>←</Text>
         </TouchableOpacity>
         <Text style={s.headerTitle}>My Assets</Text>
-        <View style={s.avatar}><Text style={s.avatarText}>AD</Text></View>
+        {/* Was hardcoded to "AD" — every user saw the same initials. */}
+        <View style={[s.avatar, { backgroundColor: avatarColor(employeeName) }]}>
+          <Text style={s.avatarText}>{initialsOf(employeeName)}</Text>
+        </View>
       </View>
 
       {/* ── Summary chips ── */}
@@ -132,6 +133,24 @@ export default function AssetsScreen({ navigation }: any) {
         contentContainerStyle={{ paddingBottom: 32 }}
       >
         <Text style={s.sectionLabel}>ASSIGNED TO ME</Text>
+
+        {/* Distinguish "nothing issued to you" from "we could not check". */}
+        {assets.length === 0 && (
+          <View style={s.emptyCard}>
+            <Text style={s.emptyTitle}>
+              {state === 'loading' ? 'Loading your assets...'
+                : state === 'error' ? 'Could not load your assets'
+                : 'No assets assigned to you'}
+            </Text>
+            {state !== 'loading' && (
+              <Text style={s.emptyBody}>
+                {state === 'error'
+                  ? 'We could not reach the server. Nothing is shown rather than items that may not be yours.'
+                  : 'Anything IT or Admin issues to you will appear here.'}
+              </Text>
+            )}
+          </View>
+        )}
 
         {assets.map(asset => (
           <View key={asset.id} style={s.card}>
@@ -231,6 +250,14 @@ const s = StyleSheet.create({
     fontSize: 12, fontWeight: '700', color: '#9CA3AF',
     letterSpacing: 0.8, marginHorizontal: 16, marginBottom: 12,
   },
+
+  /* empty / error state — shown instead of the old sample register */
+  emptyCard: {
+    backgroundColor: '#FFF', marginHorizontal: 16, borderRadius: 16,
+    padding: 20, alignItems: 'center', gap: 6,
+  },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#1F2937', textAlign: 'center' },
+  emptyBody: { fontSize: 13, color: '#6B7280', textAlign: 'center', lineHeight: 19 },
 
   /* card */
   card: {

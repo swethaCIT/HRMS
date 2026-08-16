@@ -4,6 +4,7 @@ import {
   RefreshControl, Alert, TextInput, Modal, ActivityIndicator,
 } from 'react-native';
 import { userApi } from '../../services/api';
+import { getErrorMessage } from '../../utils/errorMessage';
 import { T, initialsOf, avatarColor } from '../../data/managerData';
 import Icon from '../../components/Icon';
 
@@ -64,19 +65,45 @@ export default function UserManagementScreen({ navigation }: any) {
 
   const onRefresh = useCallback(() => { setRefreshing(true); load(true); }, [load]);
 
+  /**
+   * These three writes all used to swallow their error and keep the optimistic
+   * change ("keep optimistic"). On a 403 or an expired session the admin was
+   * shown a promotion, a deactivation or a deletion that never reached the
+   * server — the most dangerous possible place to be silently wrong. Each now
+   * reverts and says what happened.
+   */
   const applyRole = async (u: ApiUser, next: Role) => {
+    const previous = u.role;
     setBusy(true);
     setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, role: next } : x)));
     setSelected((s) => (s && s.id === u.id ? { ...s, role: next } : s));
-    try { await userApi.setRole(u.id, next); await load(true); } catch { /* keep optimistic */ }
+    try {
+      await userApi.setRole(u.id, next);
+      await load(true);
+    } catch (e: any) {
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, role: previous } : x)));
+      setSelected((s) => (s && s.id === u.id ? { ...s, role: previous } : s));
+      Alert.alert('Role not changed', getErrorMessage(e, `${u.email} is still ${previous}.`));
+    }
     setBusy(false);
   };
 
   const applyActive = async (u: ApiUser, next: boolean) => {
+    const previous = u.isActive;
     setBusy(true);
     setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, isActive: next } : x)));
     setSelected((s) => (s && s.id === u.id ? { ...s, isActive: next } : s));
-    try { await userApi.setActive(u.id, next); await load(true); } catch { /* keep optimistic */ }
+    try {
+      await userApi.setActive(u.id, next);
+      await load(true);
+    } catch (e: any) {
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, isActive: previous } : x)));
+      setSelected((s) => (s && s.id === u.id ? { ...s, isActive: previous } : s));
+      Alert.alert(
+        next ? 'Account not enabled' : 'Account not disabled',
+        getErrorMessage(e, `${u.email} is still ${previous ? 'active' : 'disabled'}.`),
+      );
+    }
     setBusy(false);
   };
 
@@ -89,9 +116,17 @@ export default function UserManagementScreen({ navigation }: any) {
         {
           text: 'Remove', style: 'destructive', onPress: async () => {
             setBusy(true);
+            const snapshot = users;
             setUsers((prev) => prev.filter((x) => x.id !== u.id));
             setSelected(null);
-            try { await userApi.remove(u.id); await load(true); } catch { /* keep optimistic */ }
+            try {
+              await userApi.remove(u.id);
+              await load(true);
+            } catch (e: any) {
+              // Put the row back — the account still exists on the server.
+              setUsers(snapshot);
+              Alert.alert('User not removed', getErrorMessage(e, `${u.email} still has access.`));
+            }
             setBusy(false);
           },
         },

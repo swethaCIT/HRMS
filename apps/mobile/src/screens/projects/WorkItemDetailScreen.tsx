@@ -6,6 +6,7 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { managementKind } from '../../store/slices/authSlice';
 import { workItemApi } from '../../services/api';
+import { fetchAllEmployees } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import { getErrorMessage } from '../../utils/errorMessage';
 import Icon from '../../components/Icon';
@@ -82,7 +83,7 @@ export default function WorkItemDetailScreen({ route, navigation }: any) {
 
   const openStateMenu = () => {
     const options = [...nextStates(item.state), ...ALL_STATES.filter((s) => s !== item.state && !nextStates(item.state).includes(s))];
-    Alert.alert('Change state', `Currently ${STATE_META[item.state as WorkItemState].label}`, [
+    Alert.alert('Change state', `Currently ${STATE_META[item.state as WorkItemState]?.label ?? item.state}`, [
       ...options.map((s) => ({ text: STATE_META[s].label, onPress: () => changeState(s) })),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
@@ -106,6 +107,61 @@ export default function WorkItemDetailScreen({ route, navigation }: any) {
       })),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
+  };
+
+  /**
+   * Reassign the item. The row used to be `disabled` while looking identical
+   * to the tappable Priority row beside it, so work items could not be
+   * assigned or reassigned from mobile at all — the backend has always
+   * supported it (PATCH /work-items/:id with assigneeId).
+   */
+  const openAssigneeMenu = async () => {
+    setBusy(true);
+    let people: { id: string; name: string }[] = [];
+    try {
+      const rows = await fetchAllEmployees();
+      people = rows.map((e: any) => ({
+        id: e.id,
+        name: `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId,
+      }));
+    } catch (err) {
+      setBusy(false);
+      Alert.alert('Could not load people', getErrorMessage(err));
+      return;
+    }
+    setBusy(false);
+    if (!people.length) return Alert.alert('No one to assign', 'No employees were returned.');
+
+    const assign = async (assigneeId: string | null, assigneeName: string) => {
+      setBusy(true);
+      try {
+        await workItemApi.update(id, { assigneeId, assigneeName: assigneeId ? assigneeName : null });
+        await load();
+      } catch (err) {
+        Alert.alert('Could not reassign', getErrorMessage(err));
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    // Alert can only carry a handful of buttons, so page through in chunks
+    // rather than silently truncating the directory to the first few names.
+    const PAGE = 8;
+    const show = (start: number) => {
+      const slice = people.slice(start, start + PAGE);
+      const more = start + PAGE < people.length;
+      Alert.alert(
+        'Assign to',
+        more ? `Showing ${start + 1}-${start + slice.length} of ${people.length}` : undefined,
+        [
+          ...slice.map((pp) => ({ text: pp.name, onPress: () => assign(pp.id, pp.name) })),
+          ...(more ? [{ text: `More (${people.length - start - PAGE} left)…`, onPress: () => show(start + PAGE) }] : []),
+          { text: 'Unassign', style: 'destructive' as const, onPress: () => assign(null, '') },
+          { text: 'Cancel', style: 'cancel' as const },
+        ],
+      );
+    };
+    show(0);
   };
 
   const submitLog = async () => {
@@ -335,17 +391,20 @@ export default function WorkItemDetailScreen({ route, navigation }: any) {
         <View style={st.card}>
           <Text style={st.cardTitle}>DETAILS</Text>
           <View style={{ marginTop: 6 }}>
-            <TouchableOpacity style={st.assigneeRow} activeOpacity={0.8} disabled>
+            <TouchableOpacity style={st.assigneeRow} activeOpacity={0.8} onPress={openAssigneeMenu}>
               <Text style={st.fieldLabel}>Assigned to</Text>
               <View style={st.assigneeVal}>
                 <Avatar name={item.assigneeName} size={24} />
-                <Text style={st.assigneeName}>{item.assigneeName || 'Unassigned'}</Text>
+                <Text style={st.assigneeName}>
+                  {item.assigneeName || 'Unassigned'} · tap to change
+                </Text>
               </View>
             </TouchableOpacity>
             <TouchableOpacity onPress={openPriorityMenu} activeOpacity={0.8}>
               <FieldRow label="Priority" value={`${PRIORITY_META[item.priority]?.label ?? 'P2'} · tap to change`} />
             </TouchableOpacity>
-            <FieldRow label="State" value={STATE_META[item.state as WorkItemState].label} />
+            {/* Guarded: an unrecognised state used to crash this screen. */}
+            <FieldRow label="State" value={STATE_META[item.state as WorkItemState]?.label ?? item.state} />
             <FieldRow label="Start date" value={fmtDate(item.startDate)} />
             <FieldRow label="Target date" value={fmtDate(item.targetDate)} valueColor={isOverdue(item) ? '#991B1B' : undefined} />
             <FieldRow label="Activated" value={fmtDate(item.activatedAt)} />

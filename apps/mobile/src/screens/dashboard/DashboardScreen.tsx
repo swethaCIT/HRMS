@@ -13,7 +13,7 @@ import {
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
 import { fetchNotifications } from '../../store/slices/notificationsSlice';
-import { attendanceApi, leaveApi, announcementApi, holidayApi } from '../../services/api';
+import { attendanceApi, leaveApi, announcementApi, holidayApi, assetApi} from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import Icon from '../../components/Icon';
 import GoalsSection from '../projects/GoalsSection';
@@ -60,6 +60,12 @@ export default function DashboardScreen({ navigation }: any) {
   const [today, setToday] = useState<any>(null);
   const [punching, setPunching] = useState(false);
   const [leaveDays, setLeaveDays] = useState<number | null>(null);
+  // Real figures for the overview grid. These were the string literals '94%'
+  // and '03', shown identically to every user regardless of their record.
+  const [attendancePct, setAttendancePct] = useState<number | null>(null);
+  const [assetCount, setAssetCount] = useState<number | null>(null);
+  /** Present-day map for the current week, keyed MON..SUN. */
+  const [weekPresence, setWeekPresence] = useState<Record<string, boolean>>({});
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [nextHoliday, setNextHoliday] = useState<any>(null);
 
@@ -98,6 +104,47 @@ export default function DashboardScreen({ navigation }: any) {
     try { const { data } = await leaveApi.balance(employee.id); setLeaveDays(data?.totalRemaining ?? null); } catch { /* offline */ }
   }, [employee?.id]);
 
+  /**
+   * Attendance percentage, asset count and the THIS WEEK strip, all from this
+   * employee's own records. The strip previously painted every past weekday
+   * green whether or not the person had actually attended.
+   */
+  const loadOverview = useCallback(async () => {
+    if (!employee?.id) return;
+    try {
+      const { data } = await attendanceApi.getByEmployee(employee.id);
+      const rows: any[] = Array.isArray(data) ? data : [];
+
+      const now = new Date();
+      const isPresent = (r: any) => !!(r.checkIn || r.status === 'present' || r.status === 'wfh');
+
+      // % of this month's recorded working days that were attended.
+      const thisMonth = rows.filter((r) => {
+        const d = new Date(r.date ?? r.workDate ?? r.createdAt);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      });
+      setAttendancePct(thisMonth.length ? Math.round((thisMonth.filter(isPresent).length / thisMonth.length) * 100) : null);
+
+      // Monday-anchored week, so the strip matches DAYS above.
+      const monday = new Date(now);
+      monday.setDate(now.getDate() - (now.getDay() === 0 ? 6 : now.getDay() - 1));
+      monday.setHours(0, 0, 0, 0);
+      const presence: Record<string, boolean> = {};
+      rows.forEach((r) => {
+        const d = new Date(r.date ?? r.workDate ?? r.createdAt);
+        if (Number.isNaN(d.getTime()) || d < monday) return;
+        const idx = Math.floor((d.getTime() - monday.getTime()) / 86400000);
+        if (idx >= 0 && idx < 7 && isPresent(r)) presence[DAYS[idx]] = true;
+      });
+      setWeekPresence(presence);
+    } catch { setAttendancePct(null); setWeekPresence({}); }
+
+    try {
+      const { data } = await assetApi.getByEmployee(employee.id);
+      setAssetCount(Array.isArray(data) ? data.length : null);
+    } catch { setAssetCount(null); }
+  }, [employee?.id]);
+
   // Refetch on focus, then keep polling every 15s while this tab stays open -
   // so a leave approval/rejection from the manager shows up while the
   // employee is looking, not only after they navigate away and back.
@@ -106,7 +153,8 @@ export default function DashboardScreen({ navigation }: any) {
       dispatch(fetchNotifications());
       loadToday();
       loadLeaveBalance();
-    }, [dispatch, loadToday, loadLeaveBalance]),
+      loadOverview();
+    }, [dispatch, loadToday, loadLeaveBalance, loadOverview]),
   );
 
   const checkedIn = !!today?.checkIn;
@@ -275,7 +323,8 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>MY OVERVIEW</Text>
-            <TouchableOpacity>
+            {/* Previously had no onPress at all — a dead control. */}
+            <TouchableOpacity onPress={() => navigation?.navigate?.('Profile')}>
               <Text style={styles.seeAll}>See All</Text>
             </TouchableOpacity>
           </View>
@@ -283,8 +332,8 @@ export default function DashboardScreen({ navigation }: any) {
           <View style={styles.overviewGrid}>
             {[
               { emoji: '📅', label: 'Leave Balance', value: leaveDays != null ? `${leaveDays} Days` : '—', bg: '#EFF6FF', iconBg: '#DBEAFE' },
-              { emoji: '📊', label: 'Attendance',    value: '94%',     bg: '#EFF6FF', iconBg: '#DBEAFE' },
-              { emoji: '💻', label: 'My Assets',     value: '03',      bg: '#EFF6FF', iconBg: '#DBEAFE' },
+              { emoji: '📊', label: 'Attendance',    value: attendancePct != null ? `${attendancePct}%` : '—', bg: '#EFF6FF', iconBg: '#DBEAFE' },
+              { emoji: '💻', label: 'My Assets',     value: assetCount != null ? String(assetCount).padStart(2, '0') : '—', bg: '#EFF6FF', iconBg: '#DBEAFE' },
               { emoji: '🎧', label: 'Support',       value: 'Ticket',  bg: '#FFF7ED', iconBg: '#FED7AA' },
             ].map((item) => (
               <TouchableOpacity
@@ -341,7 +390,11 @@ export default function DashboardScreen({ navigation }: any) {
           <Text style={styles.sectionTitle}>THIS WEEK</Text>
           <View style={styles.weekRow}>
             {DAYS.map((day, i) => {
-              const isPast    = i < TODAY_INDEX;
+              // Green means "actually attended", from this employee's own
+              // records — not merely "this day has passed".
+              const attended = !!weekPresence[day];
+              const isPast    = i < TODAY_INDEX && attended;
+              const isAbsent  = i < TODAY_INDEX && !attended;
               const isToday   = i === TODAY_INDEX;
               const isFuture  = i > TODAY_INDEX;
               return (
@@ -353,6 +406,7 @@ export default function DashboardScreen({ navigation }: any) {
                     style={[
                       styles.dayDot,
                       isPast   && styles.dotGreen,
+                      isAbsent && styles.dotGray,
                       isToday  && styles.dotBlue,
                       isFuture && styles.dotGray,
                     ]}
