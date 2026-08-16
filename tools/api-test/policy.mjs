@@ -133,6 +133,12 @@ export const CASES = {
   ],
 
   leaves: [
+    // Date sanity. A request whose end preceded its start used to be accepted
+    // and stored with a NEGATIVE totalDays, which fed straight into the
+    // balance sums and handed back days that were never taken.
+    { op: 'POST /leaves', as: 'employee', body: (c) => ({ employeeId: c.employeeId, type: 'casual', startDate: '2026-12-20', endDate: '2026-12-10', reason: 'harness: reversed dates' }), expect: 400, note: 'endDate before startDate rejected' },
+    { op: 'POST /leaves', as: 'employee', body: (c) => ({ employeeId: c.employeeId, type: 'casual', startDate: '2020-01-01', endDate: '2020-01-02', reason: 'harness: ancient' }), expect: 400, note: 'cannot backdate years' },
+    { op: 'POST /leaves', as: 'employee', body: (c) => ({ employeeId: c.employeeId, type: 'casual', startDate: '2027-01-01', endDate: '2029-09-27', reason: 'harness: absurd length' }), expect: 400, note: '1000-day request rejected' },
     { op: 'GET /leaves', as: 'manager', expect: 200 },
     { op: 'GET /leaves', as: 'employee', expect: 403 },
     { op: 'GET /leaves/employee/{employeeId}', as: 'employee', params: { employeeId: '{employeeId}' }, expect: 200 },

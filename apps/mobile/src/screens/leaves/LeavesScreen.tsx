@@ -201,10 +201,18 @@ export default function LeavesScreen({ navigation }: any) {
         text: 'Withdraw',
         style: 'destructive',
         onPress: async () => {
-          // optimistic: flip to cancelled immediately
+          // Optimistic flip, but reverted if the server refuses. Keeping the
+          // optimistic state on failure showed the employee a withdrawn leave
+          // that was still pending approval — same bug as the ticket withdraw.
+          const previous = myLeaves;
           setMyLeaves(prev => prev.map(l => (l.id === id ? { ...l, status: 'cancelled' } : l)));
-          try { await leaveApi.cancel(id); } catch { /* offline: keep optimistic state */ }
-          loadLeaves();
+          try {
+            await leaveApi.cancel(id);
+            loadLeaves();
+          } catch (e: any) {
+            setMyLeaves(previous);
+            Alert.alert('Could not withdraw', getErrorMessage(e, 'This leave request is still active.'));
+          }
         },
       },
     ]);
