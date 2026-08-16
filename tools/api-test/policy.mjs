@@ -38,6 +38,18 @@ export const LIFECYCLE = {
       employeeId: c.employeeId, month: 11, year: 2026, basicSalary: 42000,
     }) },
     idFrom: (b) => b?.id,
+    // Payroll is unique per (employee, month, year) and has no delete endpoint,
+    // so the second run against a given database always 409s. Pick up the row
+    // the first run left behind — preferring an unpaid one, since the case that
+    // needs this id is PATCH /payroll/{id}/pay.
+    reuse: {
+      method: 'GET', path: '/payroll', as: 'hr',
+      idFrom: (b) => {
+        const rows = b?.items ?? b ?? [];
+        if (!Array.isArray(rows)) return undefined;
+        return (rows.find((p) => p?.status !== 'paid') ?? rows[0])?.id;
+      },
+    },
   },
   asset: {
     create: { method: 'POST', path: '/assets', as: 'hr', body: (c) => ({
@@ -199,6 +211,45 @@ export const CASES = {
     { op: 'POST /onboarding/invite', as: 'employee', body: () => ({ personalEmail: `x.${Date.now()}@example.com` }), expect: 403 },
     { op: 'POST /onboarding/verify', as: null, body: () => ({ personalEmail: 'nobody@example.com', code: '000000' }), expect: 400 },
     { op: 'POST /onboarding/complete', as: null, body: () => ({ personalEmail: 'nobody@example.com', code: '000000', password: 'Password123', firstName: 'A', lastName: 'B' }), expect: 400 },
+  ],
+
+  /* HR Onboard Notify — pre-onboarding data collection. Every endpoint here
+     handles candidate PII (bank details, PAN) before the person has any HRMS
+     account, so the negative cases carry most of the weight: managers and
+     employees must be refused outright, and the forward whitelist must reject
+     any field name outside the catalog. The public candidate-facing endpoints
+     are deliberately absent — they are @ApiExcludeController and are covered
+     by their own token-security checks, not by role. */
+  onboard_notify: [
+    { op: 'GET /onboard-notify', as: 'hr', expect: 200 },
+    { op: 'GET /onboard-notify', as: 'admin', expect: 200 },
+    { op: 'GET /onboard-notify', as: 'manager', expect: 403, note: 'candidate PII is HR/Admin only' },
+    { op: 'GET /onboard-notify', as: 'employee', expect: 403 },
+    { op: 'GET /onboard-notify', as: null, expect: 401 },
+    { op: 'GET /onboard-notify/field-catalog', as: 'hr', expect: 200 },
+    { op: 'GET /onboard-notify/field-catalog', as: 'employee', expect: 403 },
+    { op: 'POST /onboard-notify', as: 'employee', body: () => ({ tempName: 'Nope', mobile: '9000000000', email: 'nope@example.com', employeeType: 'fresher' }), expect: 403 },
+    { op: 'POST /onboard-notify', as: 'hr', body: () => ({
+        tempName: 'Harness Candidate', mobile: '9000000001',
+        email: `harness.cand.${Date.now()}@example.com`, employeeType: 'fresher',
+        department: 'Engineering', designation: 'Engineer',
+      }), expect: 201, capture: 'onboardId',
+      // A failed invite must NOT fail the request — the record is already
+      // committed, and a 5xx here makes HR retry into duplicate candidates.
+      assert: (b) => b?.id !== undefined || 'create did not return a record' },
+    { op: 'POST /onboard-notify', as: 'hr', body: () => ({ tempName: 'Bad', mobile: '1', email: 'not-an-email', employeeType: 'fresher' }), expect: 400, note: 'malformed email rejected' },
+    { op: 'GET /onboard-notify/{id}', as: 'hr', params: { id: '{onboardId}' }, expect: 200 },
+    { op: 'GET /onboard-notify/{id}', as: 'employee', params: { id: '{onboardId}' }, expect: 403 },
+    { op: 'POST /onboard-notify/{id}/resend', as: 'hr', params: { id: '{onboardId}' }, expect: [200, 201] },
+    { op: 'POST /onboard-notify/{id}/resend', as: 'employee', params: { id: '{onboardId}' }, expect: 403 },
+    // Still at invitation_sent — reviewing before the candidate has submitted
+    // must be refused by the state machine, not silently accepted.
+    { op: 'POST /onboard-notify/{id}/review', as: 'hr', params: { id: '{onboardId}' }, body: () => ({ decision: 'approved' }), expect: 400, note: 'cannot approve before submission' },
+    { op: 'POST /onboard-notify/{id}/review', as: 'employee', params: { id: '{onboardId}' }, body: () => ({ decision: 'approved' }), expect: 403 },
+    { op: 'POST /onboard-notify/{id}/forward', as: 'hr', params: { id: '{onboardId}' }, body: (c) => ({ forwards: [{ department: 'payroll', recipientUserId: c.userId, fieldsShared: ['name', 'notAField'] }] }), expect: 400, note: 'field outside the catalog is rejected' },
+    { op: 'POST /onboard-notify/{id}/forward', as: 'employee', params: { id: '{onboardId}' }, body: (c) => ({ forwards: [{ department: 'payroll', recipientUserId: c.userId, fieldsShared: ['name'] }] }), expect: 403 },
+    { op: 'PATCH /onboard-notify/{id}/complete', as: 'employee', params: { id: '{onboardId}' }, expect: 403 },
+    { op: 'PATCH /onboard-notify/{id}/complete', as: 'hr', params: { id: '{onboardId}' }, expect: 400, note: 'cannot complete an unforwarded record' },
   ],
 
   holidays_announcements: [

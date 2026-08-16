@@ -15,6 +15,15 @@
  *   npm run migration:generate --workspace=apps/backend -- src/migrations/Init
  *   npm run migration:run      --workspace=apps/backend
  *   npm run migration:revert   --workspace=apps/backend
+ *
+ * These run against the COMPILED dist/data-source.js, so `npm run build` must
+ * have happened first (migration:generate does its own build). That is not a
+ * style choice. tsconfig sets `module: nodenext` and the typeorm CLI loads the
+ * data-source file through Node's ESM resolver, while `ts-node -r` only patches
+ * the CommonJS require hook — so pointing the CLI at the .ts source dies with
+ * ERR_MODULE_NOT_FOUND before it opens a connection, whatever extension the
+ * import below carries. Deployment builds before starting, so dist is always
+ * present there; this is also what makes the Render startCommand work.
  */
 import 'reflect-metadata';
 import * as dotenv from 'dotenv';
