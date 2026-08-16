@@ -160,6 +160,11 @@ export const analyticsApi = {
 export const payrollApi = {
   getByEmployee: (employeeId: string) => api.get(`/payroll/employee/${employeeId}`),
   getAll: () => api.get('/payroll'),
+  /** Set someone's pay for a month. HR/Admin. Duplicate period returns 409. */
+  generate: (data: { employeeId: string; month: number; year: number; basicSalary: number }) =>
+    api.post('/payroll/generate', data),
+  /** Mark a generated payslip as paid. HR/Admin. */
+  markPaid: (id: string) => api.patch(`/payroll/${id}/pay`),
 };
 
 export const leaveApprovalApi = {
