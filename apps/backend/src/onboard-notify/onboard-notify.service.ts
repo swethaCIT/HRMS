@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -25,8 +25,22 @@ import { AuditAction } from '../audit/entities/audit-log.entity';
 const REVIEWABLE_STATUSES = [OnboardStatus.SUBMITTED, OnboardStatus.HR_REVIEW];
 const RESENDABLE_STATUSES = [OnboardStatus.INVITATION_SENT, OnboardStatus.LINK_OPENED];
 
+/**
+ * Outcome of an outbound candidate email. Notifying is deliberately NOT allowed
+ * to fail the operation that triggered it: the record (or the status change)
+ * is already committed by the time we get here, so throwing would tell HR the
+ * action failed while the database says it succeeded — and HR would retry,
+ * creating duplicates that no endpoint can delete.
+ */
+interface MailOutcome {
+  delivered: boolean;
+  error?: string;
+}
+
 @Injectable()
 export class OnboardNotifyService {
+  private readonly logger = new Logger(OnboardNotifyService.name);
+
   constructor(
     @InjectRepository(OnboardingRecord) private readonly recordRepo: Repository<OnboardingRecord>,
     @InjectRepository(OnboardingFormResponse) private readonly responseRepo: Repository<OnboardingFormResponse>,
@@ -56,49 +70,82 @@ export class OnboardNotifyService {
     return type === OnboardEmployeeType.FRESHER ? 'onboarding.invite.fresher' : 'onboarding.invite.experienced';
   }
 
-  private async sendInviteEmail(record: OnboardingRecord): Promise<void> {
-    const token = await this.tokens.issueOrReuse(record.id);
-    const key = await this.inviteTemplateKey(record.employeeType);
-    const { subject, body } = await this.templates.render(key, {
-      company: this.companyName(),
-      name: record.tempName,
-      link: this.publicLink(token),
-    });
-    await this.mail.send(record.email, subject, body);
+  private async sendInviteEmail(record: OnboardingRecord): Promise<MailOutcome> {
+    try {
+      const token = await this.tokens.issueOrReuse(record.id);
+      const key = await this.inviteTemplateKey(record.employeeType);
+      const { subject, body } = await this.templates.render(key, {
+        company: this.companyName(),
+        name: record.tempName,
+        link: this.publicLink(token),
+      });
+      const { delivered } = await this.mail.send(record.email, subject, body);
+      return { delivered };
+    } catch (err: any) {
+      // Most likely the template row is missing — NotificationTemplatesService
+      // throws rather than returning null. Swallow it here on purpose; see
+      // MailOutcome. The record survives and HR can hit Resend.
+      this.logger.error(
+        `Onboarding invite for ${record.onboardingRef} could not be sent: ${err?.message}`,
+      );
+      return { delivered: false, error: err?.message ?? 'unknown error' };
+    }
   }
 
-  async create(dto: CreateOnboardingRecordDto, actor: AuditActor): Promise<OnboardingRecord> {
-    const onboardingRef = `OBN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomBytes(3).toString('hex').toUpperCase()}`;
+  /** `OBN-<yyyymmdd>-<6 hex>`. Safe to show in UI and email — never the token. */
+  private newRef(): string {
+    return `OBN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomBytes(3).toString('hex').toUpperCase()}`;
+  }
 
-    const record = await this.recordRepo.save(
-      this.recordRepo.create({
-        onboardingRef,
-        tempName: dto.tempName,
-        mobile: dto.mobile,
-        email: dto.email,
-        employeeType: dto.employeeType,
-        expectedJoiningDate: dto.expectedJoiningDate ? new Date(dto.expectedJoiningDate) : null,
-        department: dto.department,
-        designation: dto.designation,
-        reportingManagerId: dto.reportingManagerId,
-        status: OnboardStatus.INVITATION_SENT,
-        createdById: actor.id!,
-      }),
-    );
+  async create(dto: CreateOnboardingRecordDto, actor: AuditActor) {
+    const base = {
+      tempName: dto.tempName,
+      mobile: dto.mobile,
+      email: dto.email,
+      employeeType: dto.employeeType,
+      expectedJoiningDate: dto.expectedJoiningDate ? new Date(dto.expectedJoiningDate) : null,
+      department: dto.department,
+      designation: dto.designation,
+      reportingManagerId: dto.reportingManagerId,
+      status: OnboardStatus.INVITATION_SENT,
+      createdById: actor.id!,
+    };
 
-    await this.sendInviteEmail(record);
+    // `onboardingRef` is only 3 random bytes and carries a UNIQUE index, so a
+    // same-day collision is possible. Without this retry it surfaces as a raw
+    // 500. Same pattern as WorkItemsService.saveWithSeqRetry.
+    let record: OnboardingRecord | undefined;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        record = await this.recordRepo.save(
+          this.recordRepo.create({ ...base, onboardingRef: this.newRef() }),
+        );
+        break;
+      } catch (err: any) {
+        const isDuplicateRef =
+          err?.code === '23505' && String(err?.detail ?? err?.message).includes('onboardingRef');
+        if (!isDuplicateRef || attempt === 4) throw err;
+      }
+    }
+
+    const invite = await this.sendInviteEmail(record!);
 
     void this.audit.record({
       action: AuditAction.CREATED,
       entityType: 'onboarding_record',
-      entityId: record.id,
-      entityLabel: record.onboardingRef,
+      entityId: record!.id,
+      entityLabel: record!.onboardingRef,
       actor,
-      subjectName: record.tempName,
-      summary: `${actor.name ?? 'HR'} started ${record.employeeType} onboarding for ${record.tempName} (${record.onboardingRef})`,
+      subjectName: record!.tempName,
+      summary:
+        `${actor.name ?? 'HR'} started ${record!.employeeType} onboarding for ${record!.tempName} (${record!.onboardingRef})` +
+        (invite.error ? ` — invite email FAILED: ${invite.error}` : ''),
     });
 
-    return record;
+    // `inviteDelivered` lets the caller tell the candidate was reached from the
+    // record merely existing. It is false in dev too, where MailService only
+    // logs; `inviteError` is what distinguishes "not configured" from "broken".
+    return { ...record!, inviteDelivered: invite.delivered, inviteError: invite.error };
   }
 
   async findAll(status?: OnboardStatus, limit?: number, offset?: number) {
@@ -134,12 +181,12 @@ export class OnboardNotifyService {
     return { record, response, reviews, forwards };
   }
 
-  async resend(id: string, actor: AuditActor): Promise<OnboardingRecord> {
+  async resend(id: string, actor: AuditActor) {
     const record = await this.loadRecord(id);
     if (!RESENDABLE_STATUSES.includes(record.status)) {
       throw new BadRequestException(`Cannot resend the invite once onboarding has status "${record.status}"`);
     }
-    await this.sendInviteEmail(record);
+    const invite = await this.sendInviteEmail(record);
     void this.audit.record({
       action: AuditAction.UPDATED,
       entityType: 'onboarding_record',
@@ -147,9 +194,11 @@ export class OnboardNotifyService {
       entityLabel: record.onboardingRef,
       actor,
       subjectName: record.tempName,
-      summary: `${actor.name ?? 'HR'} resent the onboarding invite to ${record.tempName}`,
+      summary:
+        `${actor.name ?? 'HR'} resent the onboarding invite to ${record.tempName}` +
+        (invite.error ? ` — FAILED: ${invite.error}` : ''),
     });
-    return record;
+    return { ...record, inviteDelivered: invite.delivered, inviteError: invite.error };
   }
 
   async review(id: string, dto: ReviewDecisionDto, actor: AuditActor) {
@@ -183,14 +232,25 @@ export class OnboardNotifyService {
       record.status = OnboardStatus.CHANGES_REQUESTED;
       await this.recordRepo.update(id, { status: record.status });
 
-      // Same token, same link — never reissued for a correction cycle.
-      const token = await this.tokens.issueOrReuse(record.id);
-      const { subject, body } = await this.templates.render('onboarding.changes_requested', {
-        name: record.tempName,
-        link: this.publicLink(token),
-        comments: dto.comments ?? '',
-      });
-      await this.mail.send(record.email, subject, body);
+      // The status change above is already committed, so a failure here must
+      // not throw — that would report failure to HR while the candidate is
+      // stuck in changes_requested with no idea why. Log it and record it.
+      let mailError: string | undefined;
+      try {
+        // Same token, same link — never reissued for a correction cycle.
+        const token = await this.tokens.issueOrReuse(record.id);
+        const { subject, body } = await this.templates.render('onboarding.changes_requested', {
+          name: record.tempName,
+          link: this.publicLink(token),
+          comments: dto.comments ?? '',
+        });
+        await this.mail.send(record.email, subject, body);
+      } catch (err: any) {
+        mailError = err?.message ?? 'unknown error';
+        this.logger.error(
+          `Change-request email for ${record.onboardingRef} could not be sent: ${mailError}`,
+        );
+      }
 
       void this.audit.record({
         action: AuditAction.REJECTED,
@@ -199,7 +259,9 @@ export class OnboardNotifyService {
         entityLabel: record.onboardingRef,
         actor,
         subjectName: record.tempName,
-        summary: `${actor.name ?? 'HR'} requested changes to ${record.tempName}'s onboarding submission`,
+        summary:
+          `${actor.name ?? 'HR'} requested changes to ${record.tempName}'s onboarding submission` +
+          (mailError ? ` — notification email FAILED: ${mailError}` : ''),
       });
     }
 

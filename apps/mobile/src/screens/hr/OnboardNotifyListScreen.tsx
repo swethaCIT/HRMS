@@ -77,8 +77,14 @@ export default function OnboardNotifyListScreen({ navigation }: any) {
         onPress: async () => {
           setResendingId(item.id);
           try {
-            await onboardNotifyApi.resend(item.id);
-            Alert.alert('Sent', `Onboarding link resent to ${item.tempName}.`);
+            const { data } = await onboardNotifyApi.resend(item.id);
+            // Resend returns 200 even when the send fails — see the backend's
+            // MailOutcome. Only `inviteError` means it genuinely didn't go out.
+            if (data?.inviteError) {
+              Alert.alert('Still not sent', `The invite to ${item.tempName} failed again.\n\n${data.inviteError}`);
+            } else {
+              Alert.alert('Sent', `Onboarding link resent to ${item.tempName}.`);
+            }
           } catch (e: any) {
             Alert.alert('Could not resend', getErrorMessage(e));
           } finally {

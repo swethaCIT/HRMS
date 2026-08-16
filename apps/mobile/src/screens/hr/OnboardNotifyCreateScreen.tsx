@@ -59,7 +59,7 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
 
     setSubmitting(true);
     try {
-      await onboardNotifyApi.create({
+      const { data } = await onboardNotifyApi.create({
         tempName: tempName.trim(),
         mobile: mobile.trim(),
         email: email.trim(),
@@ -69,11 +69,24 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
         designation: designation.trim() || undefined,
         reportingManagerId: selectedManager?.id,
       });
-      Alert.alert(
-        'Invitation sent',
-        `${tempName.trim()} will receive a secure onboarding link at ${email.trim()}.`,
-        [{ text: 'Done', onPress: () => navigation?.goBack() }],
-      );
+
+      // The record is created even when the invite email fails, so don't claim
+      // the candidate was reached. `inviteError` is the real signal: a plain
+      // `inviteDelivered: false` just means mail isn't configured (dev), while
+      // an error means the send genuinely broke and Resend is needed.
+      if (data?.inviteError) {
+        Alert.alert(
+          'Created, but the email did not go out',
+          `${tempName.trim()} was added as ${data.onboardingRef ?? 'a new record'}, but the invitation could not be sent — so they have no link yet.\n\n${data.inviteError}\n\nFix the problem, then use Resend on their record.`,
+          [{ text: 'OK', onPress: () => navigation?.goBack() }],
+        );
+      } else {
+        Alert.alert(
+          'Invitation sent',
+          `${tempName.trim()} will receive a secure onboarding link at ${email.trim()}.`,
+          [{ text: 'Done', onPress: () => navigation?.goBack() }],
+        );
+      }
     } catch (e: any) {
       Alert.alert('Could not start onboarding', getErrorMessage(e));
     } finally {

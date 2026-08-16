@@ -132,7 +132,18 @@ async function createFixtures() {
   for (const [name, def] of Object.entries(LIFECYCLE)) {
     const { method, path, as, body } = def.create;
     const r = await http(method, fill(path), { token: tokens[as], body: body(vars) });
-    const id = def.idFrom(r.body);
+    let id = def.idFrom(r.body);
+
+    // Some fixtures are unique per (employee, period) and cannot be recreated
+    // on a second run against the same database — payroll 409s on a duplicate
+    // month. That is correct app behaviour, so reuse the existing row instead
+    // of silently dropping every case that needs it.
+    if (!id && def.reuse) {
+      const ex = await http(def.reuse.method, fill(def.reuse.path), { token: tokens[def.reuse.as] });
+      id = def.reuse.idFrom(ex.body);
+      if (id) console.log(dim(`  ~ ${name} reused ${String(id).slice(0, 8)}… (HTTP ${r.status} on create)`));
+    }
+
     if (!id) {
       console.log(warn(`  ! fixture "${name}" not created (HTTP ${r.status}) — cases needing it will be skipped`));
       continue;
