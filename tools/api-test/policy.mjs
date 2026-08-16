@@ -104,6 +104,11 @@ export const CASES = {
     { op: 'POST /auth/forgot-password', as: null, body: () => ({}), expect: 400, note: 'empty body -> 400, not 500' },
     { op: 'POST /auth/reset-password', as: null, body: () => ({}), expect: 400, note: 'empty body -> 400, not 500' },
     { op: 'POST /auth/reset-password', as: null, body: () => ({ email: 'employee@hrms.com', otp: '123456', password: 'x' }), expect: 400, note: 'password policy holds on the reset path' },
+    // Sessions. A refresh token is what makes a login revocable — the access
+    // token is now ~15 minutes and cannot be taken back on its own.
+    { op: 'POST /auth/refresh', as: null, body: () => ({ refresh_token: 'not-a-real-token' }), expect: 401, note: 'a forged refresh token is refused' },
+    { op: 'POST /auth/refresh', as: null, body: () => ({}), expect: 400, note: 'missing token -> 400' },
+    { op: 'POST /auth/logout', as: null, body: () => ({ refresh_token: 'not-a-real-token' }), expect: 200, note: 'sign-out is idempotent and never fails' },
   ],
 
   users: [

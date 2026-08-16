@@ -36,6 +36,9 @@ export const login = createAsyncThunk(
     try {
       const { data } = await authApi.login(email, password);
       await AsyncStorage.setItem('access_token', data.access_token);
+      // The session itself. The access token is short-lived now; this is what
+      // keeps the user signed in, and what the server revokes to end a session.
+      if (data.refresh_token) await AsyncStorage.setItem('refresh_token', data.refresh_token);
       // Backend currently returns { id, email } only — fill in a role if missing.
       let user: User = { ...data.user, role: data.user?.role || roleFromEmail(email) };
       // Pull the full profile (role + employee record) now that the token is stored.
@@ -81,7 +84,18 @@ export const login = createAsyncThunk(
 );
 
 export const logout = createAsyncThunk('auth/logout', async () => {
-  await AsyncStorage.removeItem('access_token'); await AsyncStorage.removeItem('auth_cache');
+  // Tell the server first, so the refresh token is actually revoked rather than
+  // just forgotten by this device — otherwise a copied token stays usable for
+  // its full lifetime. Best-effort: signing out must succeed even offline.
+  try {
+    const refresh_token = await AsyncStorage.getItem('refresh_token');
+    if (refresh_token) await authApi.logout(refresh_token);
+  } catch { /* offline or already revoked — clear locally regardless */ }
+  await Promise.all([
+        AsyncStorage.removeItem('access_token'),
+        AsyncStorage.removeItem('refresh_token'),
+        AsyncStorage.removeItem('auth_cache'),
+      ]);
 });
 
 /**

@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, DeleteDateColumn, OneToOne } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  DeleteDateColumn,
+} from 'typeorm';
 import { Exclude } from 'class-transformer';
 
 export enum UserRole {
@@ -42,6 +49,21 @@ export class User {
   @Column({ type: 'int', default: 0 })
   @Exclude()
   resetAttempts: number;
+
+  /**
+   * Consecutive failed sign-ins. Reset to 0 on any successful login.
+   * The reset-OTP path already burned its token after 5 wrong guesses; the
+   * password itself had no equivalent, so an attacker could keep trying
+   * indefinitely — the global throttle is per-IP and trivially spread.
+   */
+  @Column({ type: 'int', default: 0 })
+  @Exclude()
+  failedLoginAttempts: number;
+
+  /** Set when the cap is hit; sign-in is refused until this passes. */
+  @Column({ type: 'timestamp', nullable: true })
+  @Exclude()
+  lockedUntil: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

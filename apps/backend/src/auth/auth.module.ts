@@ -7,9 +7,11 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UsersModule } from '../users/users.module';
 import { EmployeesModule } from '../employees/employees.module';
+import { RefreshTokenModule } from './refresh-token.module';
 
 @Module({
   imports: [
+    RefreshTokenModule,
     UsersModule,
     EmployeesModule,
     PassportModule,
@@ -18,7 +20,9 @@ import { EmployeesModule } from '../employees/employees.module';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         secret: config.get('JWT_SECRET'),
-        signOptions: { expiresIn: config.get('JWT_EXPIRES_IN', '7d') },
+        // Minutes, not days. The session now lives in refresh_tokens, which
+        // can be revoked; a 7-day access token could not be.
+        signOptions: { expiresIn: config.get('JWT_EXPIRES_IN', '15m') },
       }),
     }),
   ],

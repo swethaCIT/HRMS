@@ -1,0 +1,94 @@
+name: API Harness
+
+# The 178 role-based assertions in tools/api-test, run against a real database
+# on every pull request. Several of them exist because a bug got through once —
+# the employee-directory PII projection and the leave date-range checks are both
+# guarded here, so a change that re-widens them fails before it merges.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/backend/**'
+      - 'tools/api-test/**'
+      - '.github/workflows/api-harness.yml'
+  workflow_dispatch:
+
+jobs:
+  harness:
+    name: Role-based API assertions
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hrms_user
+          POSTGRES_PASSWORD: hrms_password
+          POSTGRES_DB: hrms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # A throwaway container, not the shared Supabase instance. The harness
+      # creates and deletes fixtures, so it must never point at real data.
+      DATABASE_URL: postgres://hrms_user:hrms_password@localhost:5432/hrms_test
+      DIRECT_URL: postgres://hrms_user:hrms_password@localhost:5432/hrms_test
+      DB_SCHEMA: public
+      JWT_SECRET: ci_only_not_a_real_secret
+      JWT_EXPIRES_IN: 15m
+      NODE_ENV: production
+      PORT: 3001
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build backend
+        run: npm run build --workspace=apps/backend
+
+      # Migrations run against dist/, which is why the build has to come first.
+      - name: Run migrations
+        run: npm run migration:run --workspace=apps/backend
+
+      - name: Seed demo data
+        run: npm run seed --workspace=apps/backend
+
+      - name: Start the API
+        run: |
+          node apps/backend/dist/main &
+          echo $! > /tmp/api.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3001/api/v1/health > /dev/null; then
+              echo "API is up after ${i}s"; exit 0
+            fi
+            sleep 1
+          done
+          echo "API did not become healthy in 60s"; exit 1
+
+      - name: Run the harness
+        run: node tools/api-test/run.mjs --url http://localhost:3001/api/v1 --json harness-report.json
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-report
+          path: harness-report.json
+
+      - name: Stop the API
+        if: always()
+        run: kill "$(cat /tmp/api.pid)" || true
