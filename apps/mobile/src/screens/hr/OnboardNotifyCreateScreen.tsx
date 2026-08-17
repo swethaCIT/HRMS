@@ -13,7 +13,8 @@ interface ManagerOption {
 }
 
 export default function OnboardNotifyCreateScreen({ navigation }: any) {
-  const [tempName, setTempName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [employeeType, setEmployeeType] = useState<EmployeeType>('fresher');
@@ -50,17 +51,21 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
     return managers.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 20);
   }, [managers, managerQuery]);
 
-  const canSubmit = tempName.trim() && mobile.trim() && email.trim() && !submitting;
+  const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+  const canSubmit =
+    firstName.trim() && lastName.trim() && mobile.trim() && email.trim() && !submitting;
 
   const onSubmit = async () => {
-    if (!tempName.trim()) return Alert.alert('Name required', "Enter the candidate's name.");
+    if (!firstName.trim()) return Alert.alert('First name required', "Enter the candidate's first name.");
+    if (!lastName.trim()) return Alert.alert('Last name required', "Enter the candidate's last name.");
     if (!mobile.trim()) return Alert.alert('Mobile required', "Enter the candidate's mobile number.");
     if (!email.trim()) return Alert.alert('Email required', "Enter the candidate's personal email.");
 
     setSubmitting(true);
     try {
       const { data } = await onboardNotifyApi.create({
-        tempName: tempName.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         mobile: mobile.trim(),
         email: email.trim(),
         employeeType,
@@ -77,13 +82,13 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
       if (data?.inviteError) {
         Alert.alert(
           'Created, but the email did not go out',
-          `${tempName.trim()} was added as ${data.onboardingRef ?? 'a new record'}, but the invitation could not be sent — so they have no link yet.\n\n${data.inviteError}\n\nFix the problem, then use Resend on their record.`,
+          `${fullName} was added as ${data.onboardingRef ?? 'a new record'}, but the invitation could not be sent — so they have no login yet.\n\n${data.inviteError}\n\nFix the problem, then use Resend on their record.`,
           [{ text: 'OK', onPress: () => navigation?.goBack() }],
         );
       } else {
         Alert.alert(
           'Invitation sent',
-          `${tempName.trim()} will receive a secure onboarding link at ${email.trim()}.`,
+          `${fullName} will receive their portal Login ID (${data.onboardingRef}) and password at ${email.trim()}.`,
           [{ text: 'Done', onPress: () => navigation?.goBack() }],
         );
       }
@@ -118,8 +123,11 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
             ))}
           </View>
 
-          <Text style={st.label}>Temporary Name *</Text>
-          <TextInput style={st.input} placeholder="Full name" placeholderTextColor="#9CA3AF" value={tempName} onChangeText={setTempName} />
+          <Text style={st.label}>First Name *</Text>
+          <TextInput style={st.input} placeholder="First name" placeholderTextColor="#9CA3AF" value={firstName} onChangeText={setFirstName} autoCapitalize="words" />
+
+          <Text style={st.label}>Last Name *</Text>
+          <TextInput style={st.input} placeholder="Last name" placeholderTextColor="#9CA3AF" value={lastName} onChangeText={setLastName} autoCapitalize="words" />
 
           <Text style={st.label}>Mobile Number *</Text>
           <TextInput style={st.input} placeholder="10-digit mobile number" placeholderTextColor="#9CA3AF" keyboardType="phone-pad" value={mobile} onChangeText={setMobile} />

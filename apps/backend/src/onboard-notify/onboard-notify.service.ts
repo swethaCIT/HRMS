@@ -26,6 +26,7 @@ import { CreateOnboardingRecordDto } from './dto/create-onboarding-record.dto';
 import { ReviewDecisionDto } from './dto/review-decision.dto';
 import { ForwardDecisionDto } from './dto/forward-decision.dto';
 import { OnboardingTokenService } from './onboarding-token.service';
+import { OnboardingCredentialsService } from './onboarding-credentials.service';
 import {
   ONBOARD_FIELD_CATALOG,
   DEFAULT_DEPARTMENT_FIELDS,
@@ -84,18 +85,52 @@ export class OnboardNotifyService {
     private readonly employees: EmployeesService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly credentials: OnboardingCredentialsService,
   ) {}
 
   private companyName(): string {
     return this.config.get<string>('COMPANY_NAME') || 'HRMS';
   }
 
-  private publicLink(token: string): string {
-    const base = (
+  /**
+   * The "about the company" paragraph in the welcome email. Configurable so
+   * it can be changed without a migration; the fallback is deliberately
+   * generic rather than empty, so the email never ships with a blank section.
+   */
+  private companyAbout(): string {
+    return (
+      this.config.get<string>('COMPANY_ABOUT') ||
+      `${this.companyName()} is a people-first organisation built around solving hard problems together. ` +
+        `Our teams work across engineering, delivery and operations, and we invest heavily in helping people ` +
+        `grow into the work they want to be doing. You are joining a group that cares about doing things properly.`
+    );
+  }
+
+  private tokenExpiryDays(): number {
+    const days = Number(this.config.get('ONBOARDING_TOKEN_EXPIRY_DAYS'));
+    return Number.isFinite(days) && days > 0 ? days : 7;
+  }
+
+  private baseUrl(): string {
+    return (
       this.config.get<string>('PUBLIC_BASE_URL') ||
       `http://localhost:${this.config.get('PORT') || 3000}`
     ).replace(/\/+$/, '');
-    return `${base}/api/v1/onboard-notify/public/${token}`;
+  }
+
+  /**
+   * The candidate-facing portal URL. Unlike the old per-token link this is the
+   * same address for everyone — possession of the URL grants nothing, because
+   * the login id and password are what open it. The token is issued server-side
+   * after a successful sign-in.
+   */
+  private portalLink(): string {
+    return `${this.baseUrl()}/api/v1/onboard-notify/portal`;
+  }
+
+  /** Legacy per-token deep link, still served for tokens already in the wild. */
+  private publicLink(token: string): string {
+    return `${this.baseUrl()}/api/v1/onboard-notify/public/${token}`;
   }
 
   private async inviteTemplateKey(type: OnboardEmployeeType): Promise<string> {
@@ -104,16 +139,27 @@ export class OnboardNotifyService {
       : 'onboarding.invite.experienced';
   }
 
+  /**
+   * Issues a fresh portal password and mails it with the company blurb and the
+   * portal link. A new password is minted on every send — including a resend —
+   * because only the hash is kept, so the previous plaintext is unrecoverable
+   * by design. A resend therefore invalidates the earlier password, which is
+   * also the behaviour you want if the first email went astray.
+   */
   private async sendInviteEmail(
     record: OnboardingRecord,
   ): Promise<MailOutcome> {
     try {
-      const token = await this.tokens.issueOrReuse(record.id);
+      const password = await this.credentials.issuePassword(record.id);
       const key = await this.inviteTemplateKey(record.employeeType);
       const { subject, body } = await this.templates.render(key, {
         company: this.companyName(),
-        name: record.tempName,
-        link: this.publicLink(token),
+        about: this.companyAbout(),
+        name: record.firstName || record.tempName,
+        link: this.portalLink(),
+        loginId: record.onboardingRef,
+        password,
+        expiryDays: String(this.tokenExpiryDays()),
       });
       const { delivered } = await this.mail.send(record.email, subject, body);
       return { delivered };
@@ -134,8 +180,16 @@ export class OnboardNotifyService {
   }
 
   async create(dto: CreateOnboardingRecordDto, actor: AuditActor) {
+    const firstName = dto.firstName.trim();
+    const lastName = dto.lastName.trim();
+
     const base = {
-      tempName: dto.tempName,
+      firstName,
+      lastName,
+      // Denormalised full name — the field catalog, audit summaries and
+      // notification bodies all read tempName, so it is always kept in sync
+      // here rather than recomposed at each of those call sites.
+      tempName: `${firstName} ${lastName}`,
       mobile: dto.mobile,
       email: dto.email,
       employeeType: dto.employeeType,
@@ -294,13 +348,16 @@ export class OnboardNotifyService {
       // stuck in changes_requested with no idea why. Log it and record it.
       let mailError: string | undefined;
       try {
-        // Same token, same link — never reissued for a correction cycle.
-        const token = await this.tokens.issueOrReuse(record.id);
+        // No new password for a correction cycle — the candidate still has the
+        // one from their welcome email, and reissuing would invalidate it and
+        // strand anyone who had already saved it.
         const { subject, body } = await this.templates.render(
           'onboarding.changes_requested',
           {
-            name: record.tempName,
-            link: this.publicLink(token),
+            company: this.companyName(),
+            name: record.firstName || record.tempName,
+            link: this.portalLink(),
+            loginId: record.onboardingRef,
             comments: dto.comments ?? '',
           },
         );
