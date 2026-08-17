@@ -9,7 +9,15 @@
  * OnboardingTokenGuard) client-side, so an invalid/expired link renders a
  * friendly in-page message instead of a raw 404.
  */
-export function renderOnboardingFormPage(): string {
+/**
+ * @param mode 'portal' renders the sign-in screen first and only reveals the
+ *   form once POST /onboard-portal/login returns a token. 'token' is the
+ *   legacy behaviour, reading the token straight out of the URL path — kept
+ *   working for links already sitting in candidates' inboxes.
+ */
+export function renderOnboardingFormPage(
+  mode: 'portal' | 'token' = 'token',
+): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -62,8 +70,12 @@ export function renderOnboardingFormPage(): string {
 
 <script>
 (function () {
-  var token = window.location.pathname.split('/').filter(Boolean).pop();
-  var apiBase = window.location.pathname.replace(/\\/$/, '');
+  var MODE = '${mode}';
+  // In portal mode there is no token in the URL — it is handed back by the
+  // login call, so apiBase cannot be computed until the candidate signs in.
+  var apiBase = MODE === 'token'
+    ? window.location.pathname.replace(/\\/$/, '')
+    : null;
   var msgArea = document.getElementById('msgArea');
   var formArea = document.getElementById('formArea');
   var pageSubtitle = document.getElementById('pageSubtitle');
@@ -283,8 +295,54 @@ export function renderOnboardingFormPage(): string {
       .catch(function (err) { showMessage(err.message || 'Upload failed.', 'error'); });
   }
 
-  function init() {
-    if (!token) { showMessage('This onboarding link is invalid.', 'error'); pageSubtitle.textContent = ''; return; }
+  /** Sign-in screen. Shown only in portal mode; replaced by the form on success. */
+  function renderLogin() {
+    pageSubtitle.textContent = 'Please sign in with the Login ID and password from your welcome email.';
+    var card = el('div', { class: 'card' });
+    card.appendChild(el('h2', { text: 'Candidate Sign In' }));
+    var idField = field('Login ID', { type: 'text', key: 'loginId', placeholder: 'OBN-XXXXXXXX-XXXXXX' }, '');
+    var pwField = field('Password', { type: 'password', key: 'password' }, '');
+    card.appendChild(idField.wrap);
+    card.appendChild(pwField.wrap);
+    var refs = { loginId: idField.input, password: pwField.input };
+    var btn = el('button', { class: 'primary', type: 'button', text: 'Sign In' });
+    card.appendChild(btn);
+    formArea.innerHTML = '';
+    formArea.appendChild(card);
+    formArea.classList.remove('hidden');
+
+    function attempt() {
+      var loginId = (refs.loginId.value || '').trim();
+      var password = refs.password.value || '';
+      if (!loginId || !password) { showMessage('Please enter both your Login ID and password.', 'error'); return; }
+      btn.disabled = true; btn.textContent = 'Signing in…';
+      fetch('/api/v1/onboard-portal/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loginId: loginId, password: password }),
+      })
+        .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
+        .then(function (r) {
+          if (!r.ok) throw new Error((r.body && r.body.message) || 'Sign in failed.');
+          // The server hands back the record's link token; every subsequent
+          // call reuses the existing guarded public endpoints unchanged.
+          apiBase = '/api/v1/onboard-notify/public/' + r.body.token;
+          msgArea.innerHTML = '';
+          if (r.body.name) pageSubtitle.textContent = 'Welcome, ' + r.body.name + '.';
+          loadForm();
+        })
+        .catch(function (err) {
+          btn.disabled = false; btn.textContent = 'Sign In';
+          refs.password.value = '';
+          showMessage(err.message, 'error');
+        });
+    }
+
+    btn.addEventListener('click', attempt);
+    refs.password.addEventListener('keydown', function (e) { if (e.key === 'Enter') attempt(); });
+  }
+
+  function loadForm() {
     fetch(apiBase + '/data')
       .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
       .then(function (r) {
@@ -296,6 +354,12 @@ export function renderOnboardingFormPage(): string {
         pageSubtitle.textContent = '';
         showMessage(err.message, 'error');
       });
+  }
+
+  function init() {
+    if (MODE === 'portal') { renderLogin(); return; }
+    if (!apiBase) { showMessage('This onboarding link is invalid.', 'error'); pageSubtitle.textContent = ''; return; }
+    loadForm();
   }
 
   init();

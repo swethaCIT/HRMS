@@ -12,13 +12,19 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OnboardEmployeeType } from '../entities/onboarding-record.entity';
 
 export class CreateOnboardingRecordDto {
-  @ApiProperty()
+  @ApiProperty({ description: "Candidate's first name" })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(120)
-  tempName: string;
+  @MaxLength(60)
+  firstName: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: "Candidate's last name" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  lastName: string;
+
+  @ApiProperty({ description: 'Contact phone number' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(20)

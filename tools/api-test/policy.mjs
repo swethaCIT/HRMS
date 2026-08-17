@@ -263,18 +263,35 @@ export const CASES = {
     { op: 'GET /onboard-notify', as: 'manager', expect: 403, note: 'candidate PII is HR/Admin only' },
     { op: 'GET /onboard-notify', as: 'employee', expect: 403 },
     { op: 'GET /onboard-notify', as: null, expect: 401 },
+    // ── Candidate portal (public, credential-gated) ──
+    // The page itself must always render so an expired login shows a friendly
+    // in-page message rather than a raw error.
+    { op: 'GET /onboard-portal', as: null, expect: 200, note: 'sign-in page is public' },
+    { op: 'POST /onboard-portal/login', as: null, body: () => ({}), expect: 400, note: 'empty body -> 400, not 500' },
+    { op: 'POST /onboard-portal/login', as: null, body: () => ({ loginId: 'OBN-19700101-000000', password: 'wrong-password' }), expect: 401, note: 'unknown reference refused' },
+    { op: 'POST /onboard-portal/login', as: null, body: () => ({ loginId: '', password: '' }), expect: 400, note: 'blank credentials rejected by DTO' },
+    // A wrong password and a non-existent reference must be indistinguishable,
+    // or the portal becomes a directory of everyone the company is hiring.
+    { op: 'POST /onboard-portal/login', as: null, body: () => ({ loginId: 'OBN-19700101-FFFFFF', password: 'another-wrong' }), expect: 401,
+      assert: (b) => /Incorrect Login ID or password/i.test(b?.message ?? '') || 'portal login leaks whether the reference exists' },
     { op: 'GET /onboard-notify/field-catalog', as: 'hr', expect: 200 },
     { op: 'GET /onboard-notify/field-catalog', as: 'employee', expect: 403 },
-    { op: 'POST /onboard-notify', as: 'employee', body: () => ({ tempName: 'Nope', mobile: '9000000000', email: 'nope@example.com', employeeType: 'fresher' }), expect: 403 },
+    { op: 'POST /onboard-notify', as: 'employee', body: () => ({ firstName: 'No', lastName: 'Pe', mobile: '9000000000', email: 'nope@example.com', employeeType: 'fresher' }), expect: 403 },
     { op: 'POST /onboard-notify', as: 'hr', body: () => ({
-        tempName: 'Harness Candidate', mobile: '9000000001',
+        firstName: 'Harness', lastName: 'Candidate', mobile: '9000000001',
         email: `harness.cand.${Date.now()}@example.com`, employeeType: 'fresher',
         department: 'Engineering', designation: 'Engineer',
       }), expect: 201, capture: 'onboardId',
       // A failed invite must NOT fail the request — the record is already
       // committed, and a 5xx here makes HR retry into duplicate candidates.
-      assert: (b) => b?.id !== undefined || 'create did not return a record' },
-    { op: 'POST /onboard-notify', as: 'hr', body: () => ({ tempName: 'Bad', mobile: '1', email: 'not-an-email', employeeType: 'fresher' }), expect: 400, note: 'malformed email rejected' },
+      // The portal password is generated per-send and must never leave the
+      // server: only its bcrypt hash is persisted, so no response may carry it.
+      assert: (b) =>
+        b?.id === undefined ? 'create did not return a record'
+        : (b.passwordHash !== undefined || b.password !== undefined) ? 'create leaked portal credentials'
+        : true },
+    { op: 'POST /onboard-notify', as: 'hr', body: () => ({ firstName: 'Bad', lastName: 'Email', mobile: '1', email: 'not-an-email', employeeType: 'fresher' }), expect: 400, note: 'malformed email rejected' },
+    { op: 'POST /onboard-notify', as: 'hr', body: () => ({ lastName: 'OnlyLast', mobile: '9000000002', email: 'first.missing@example.com', employeeType: 'fresher' }), expect: 400, note: 'firstName is required' },
     { op: 'GET /onboard-notify/{id}', as: 'hr', params: { id: '{onboardId}' }, expect: 200 },
     { op: 'GET /onboard-notify/{id}', as: 'employee', params: { id: '{onboardId}' }, expect: 403 },
     { op: 'POST /onboard-notify/{id}/resend', as: 'hr', params: { id: '{onboardId}' }, expect: [200, 201] },

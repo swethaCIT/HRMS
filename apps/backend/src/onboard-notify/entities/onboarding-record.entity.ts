@@ -42,8 +42,19 @@ export class OnboardingRecord {
   @Column()
   onboardingRef: string;
 
+  /**
+   * Full name, kept as a single denormalised column because the field catalog,
+   * audit summaries and notification bodies all read it. Always written as
+   * `firstName + ' ' + lastName` — never set independently.
+   */
   @Column()
   tempName: string;
+
+  @Column({ nullable: true })
+  firstName: string;
+
+  @Column({ nullable: true })
+  lastName: string;
 
   @Column()
   mobile: string;
@@ -78,6 +89,26 @@ export class OnboardingRecord {
     default: OnboardStatus.INVITATION_SENT,
   })
   status: OnboardStatus;
+
+  /**
+   * Portal credentials. The login id is `onboardingRef` — already unique and
+   * safe to display — so only the password is secret. Stored bcrypt-hashed;
+   * the plaintext exists once, in the invite email, and is never persisted or
+   * returned by any endpoint.
+   */
+  @Column({ nullable: true, select: false })
+  passwordHash: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  credentialsIssuedAt: Date | null;
+
+  /** Cleared on a successful portal sign-in. See portalLockedUntil. */
+  @Column({ type: 'int', default: 0 })
+  portalFailedAttempts: number;
+
+  /** Set once portalFailedAttempts crosses the threshold; checked before bcrypt. */
+  @Column({ type: 'timestamp', nullable: true })
+  portalLockedUntil: Date | null;
 
   @Index()
   @Column()
