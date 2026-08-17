@@ -33,6 +33,7 @@ import {
   renderFieldsForNotification,
 } from './onboarding-field-catalog';
 import { clampPaging } from '../common/utils/pagination';
+import { errorMessage, isUniqueViolation } from '../common/utils/errors';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationTemplatesService } from '../notifications/notification-templates.service';
 import {
@@ -125,15 +126,13 @@ export class OnboardNotifyService {
    * after a successful sign-in.
    */
   private portalLink(): string {
-    return `${this.baseUrl()}/api/v1/onboard-notify/portal`;
+    // Must match OnboardPortalController's `onboard-portal` prefix. It is NOT
+    // under `onboard-notify`: the HR controller owns that prefix and declares
+    // `@Get(':id')` on it, which would shadow a `/onboard-notify/portal` route.
+    return `${this.baseUrl()}/api/v1/onboard-portal`;
   }
 
-  /** Legacy per-token deep link, still served for tokens already in the wild. */
-  private publicLink(token: string): string {
-    return `${this.baseUrl()}/api/v1/onboard-notify/public/${token}`;
-  }
-
-  private async inviteTemplateKey(type: OnboardEmployeeType): Promise<string> {
+  private inviteTemplateKey(type: OnboardEmployeeType): string {
     return type === OnboardEmployeeType.FRESHER
       ? 'onboarding.invite.fresher'
       : 'onboarding.invite.experienced';
@@ -151,7 +150,7 @@ export class OnboardNotifyService {
   ): Promise<MailOutcome> {
     try {
       const password = await this.credentials.issuePassword(record.id);
-      const key = await this.inviteTemplateKey(record.employeeType);
+      const key = this.inviteTemplateKey(record.employeeType);
       const { subject, body } = await this.templates.render(key, {
         company: this.companyName(),
         about: this.companyAbout(),
@@ -163,14 +162,15 @@ export class OnboardNotifyService {
       });
       const { delivered } = await this.mail.send(record.email, subject, body);
       return { delivered };
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Most likely the template row is missing — NotificationTemplatesService
       // throws rather than returning null. Swallow it here on purpose; see
       // MailOutcome. The record survives and HR can hit Resend.
+      const message = errorMessage(err);
       this.logger.error(
-        `Onboarding invite for ${record.onboardingRef} could not be sent: ${err?.message}`,
+        `Onboarding invite for ${record.onboardingRef} could not be sent: ${message}`,
       );
-      return { delivered: false, error: err?.message ?? 'unknown error' };
+      return { delivered: false, error: message };
     }
   }
 
@@ -213,11 +213,9 @@ export class OnboardNotifyService {
           this.recordRepo.create({ ...base, onboardingRef: this.newRef() }),
         );
         break;
-      } catch (err: any) {
-        const isDuplicateRef =
-          err?.code === '23505' &&
-          String(err?.detail ?? err?.message).includes('onboardingRef');
-        if (!isDuplicateRef || attempt === 4) throw err;
+      } catch (err: unknown) {
+        if (!isUniqueViolation(err, 'onboardingRef') || attempt === 4)
+          throw err;
       }
     }
 
@@ -362,8 +360,8 @@ export class OnboardNotifyService {
           },
         );
         await this.mail.send(record.email, subject, body);
-      } catch (err: any) {
-        mailError = err?.message ?? 'unknown error';
+      } catch (err: unknown) {
+        mailError = errorMessage(err);
         this.logger.error(
           `Change-request email for ${record.onboardingRef} could not be sent: ${mailError}`,
         );

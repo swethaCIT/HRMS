@@ -242,12 +242,15 @@ export const CASES = {
   ],
 
   onboarding: [
-    { op: 'GET /onboarding', as: 'hr', expect: 200 },
-    { op: 'GET /onboarding', as: 'employee', expect: 403 },
-    { op: 'POST /onboarding/invite', as: 'hr', body: () => ({ personalEmail: `cand.${Date.now()}@example.com`, firstName: 'Cand', lastName: 'Idate' }), expect: 201, capture: 'inviteEmail', captureFrom: (b) => b?.personalEmail },
-    { op: 'POST /onboarding/invite', as: 'employee', body: () => ({ personalEmail: `x.${Date.now()}@example.com` }), expect: 403 },
-    { op: 'POST /onboarding/verify', as: null, body: () => ({ personalEmail: 'nobody@example.com', code: '000000' }), expect: 400 },
-    { op: 'POST /onboarding/complete', as: null, body: () => ({ personalEmail: 'nobody@example.com', code: '000000', password: 'Password123', firstName: 'A', lastName: 'B' }), expect: 400 },
+    // The `/onboarding/*` self-registration module is deleted. These now assert
+    // it stays gone: it let anyone with a 6-digit code — guessable without
+    // limit, since its verify endpoint had no attempt counter — provision an
+    // active account and receive an access token, with no HR approval in the
+    // path. A 404 here is the point of the test.
+    { op: 'GET /onboarding', as: 'hr', expect: 404, note: 'legacy self-registration is removed' },
+    { op: 'POST /onboarding/invite', as: 'hr', body: () => ({ personalEmail: 'cand@example.com' }), expect: 404 },
+    { op: 'POST /onboarding/verify', as: null, body: () => ({ personalEmail: 'nobody@example.com', code: '000000' }), expect: 404 },
+    { op: 'POST /onboarding/complete', as: null, body: () => ({ personalEmail: 'nobody@example.com', code: '000000', password: 'Password123', firstName: 'A', lastName: 'B' }), expect: 404 },
   ],
 
   /* HR Onboard Notify — pre-onboarding data collection. Every endpoint here

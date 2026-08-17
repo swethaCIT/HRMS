@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OnboardingTokenService } from '../onboarding-token.service';
 import { OnboardingRecord } from '../entities/onboarding-record.entity';
+import { OnboardingRequest } from '../onboarding-request.types';
 
 /**
  * Public-endpoint guard: resolves the `:token` route param to exactly one
@@ -25,9 +26,8 @@ export class OnboardingTokenGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest();
-    const raw = req.params?.token;
-    const onboardingId = await this.tokens.resolve(raw);
+    const req = context.switchToHttp().getRequest<OnboardingRequest>();
+    const onboardingId = await this.tokens.resolve(req.params?.token);
     if (!onboardingId)
       throw new NotFoundException(
         'This onboarding link is invalid or has expired.',

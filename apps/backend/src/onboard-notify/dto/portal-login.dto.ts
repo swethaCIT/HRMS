@@ -9,7 +9,8 @@ import { ApiProperty } from '@nestjs/swagger';
  */
 export class PortalLoginDto {
   @ApiProperty({
-    description: 'The onboarding reference from the welcome email, e.g. OBN-20260816-A3F91C',
+    description:
+      'The onboarding reference from the welcome email, e.g. OBN-20260816-A3F91C',
   })
   @IsString()
   @IsNotEmpty()

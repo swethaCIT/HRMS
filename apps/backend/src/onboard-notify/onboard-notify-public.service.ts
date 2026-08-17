@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   OnboardingRecord,
+  OnboardEmployeeType,
   OnboardStatus,
 } from './entities/onboarding-record.entity';
 import {
@@ -24,6 +25,9 @@ const EDITABLE_STATUSES = [
   OnboardStatus.CHANGES_REQUESTED,
 ];
 
+export type OnboardDocumentCategory =
+  (typeof ONBOARD_DOCUMENT_CATEGORIES)[number];
+
 export const ONBOARD_DOCUMENT_CATEGORIES = [
   'photo',
   'aadhaar',
@@ -35,6 +39,15 @@ export const ONBOARD_DOCUMENT_CATEGORIES = [
   'employment_proof',
   'other',
 ] as const;
+
+/**
+ * Narrows an arbitrary request string to a known category. A type guard rather
+ * than a cast, so `category` is genuinely one of the nine below by the time it
+ * reaches storage — the previous `as any` asserted that without checking it.
+ */
+function isDocumentCategory(value: string): value is OnboardDocumentCategory {
+  return (ONBOARD_DOCUMENT_CATEGORIES as readonly string[]).includes(value);
+}
 
 /** Strips internal storage keys before anything leaves the public API. */
 function sanitizeDocuments(
@@ -127,7 +140,7 @@ export class OnboardNotifyPublicService {
       bankDetails: dto.bankDetails,
       // Never persisted for freshers, regardless of what the client sends.
       employmentHistory:
-        record.employeeType === 'experienced'
+        record.employeeType === OnboardEmployeeType.EXPERIENCED
           ? (dto.employmentHistory ?? null)
           : null,
       submittedAt: new Date(),
@@ -170,7 +183,7 @@ export class OnboardNotifyPublicService {
     category: string,
   ) {
     this.assertEditable(record);
-    if (!ONBOARD_DOCUMENT_CATEGORIES.includes(category as any)) {
+    if (!isDocumentCategory(category)) {
       throw new BadRequestException(`Unknown document category "${category}"`);
     }
 

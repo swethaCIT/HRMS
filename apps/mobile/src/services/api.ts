@@ -108,12 +108,10 @@ export const authApi = {
     api.post('/auth/reset-password', { email, otp, password }),
 };
 
-export const onboardingApi = {
-  invite: (data: any) => api.post('/onboarding/invite', data),
-  verify: (personalEmail: string, code: string) => api.post('/onboarding/verify', { personalEmail, code }),
-  complete: (data: any) => api.post('/onboarding/complete', data),
-  list: () => api.get('/onboarding'),
-};
+// The `/onboarding/*` self-registration API is gone. It let anyone holding a
+// 6-digit code mint an active account with an access token and no HR approval,
+// and its verify endpoint had no attempt limit. Onboarding now runs entirely
+// through onboardNotifyApi below, and accounts are provisioned by an admin.
 
 // HR Onboard Notify — pre-onboarding data collection (public form is served
 // directly by the backend via emailed link; nothing here calls that side).

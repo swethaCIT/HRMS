@@ -5,35 +5,10 @@ import {
 import { PRESENCE_META, initialsOf, avatarColor, TeamMember } from '../../data/managerData';
 import { T } from '../../data/hrData';
 import { useDirectory } from '../../utils/useOrgAnalytics';
-import { onboardingApi } from '../../services/api';
-import { getErrorMessage } from '../../utils/errorMessage';
 
 export default function PeopleScreen({ navigation }: any) {
   const [q, setQ] = useState('');
   const [dept, setDept] = useState<'All' | string>('All');
-
-  // ── New-hire onboarding invite ──
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviting, setInviting] = useState(false);
-  const [inv, setInv] = useState({ personalEmail: '', firstName: '', lastName: '', department: '', designation: '' });
-  const setInvF = (k: keyof typeof inv, v: string) => setInv((p) => ({ ...p, [k]: v }));
-
-  const sendInvite = async () => {
-    if (!inv.personalEmail.trim()) return Alert.alert('Email required', "Enter the candidate's personal email.");
-    setInviting(true);
-    try {
-      const { data } = await onboardingApi.invite(inv);
-      setInviteOpen(false);
-      setInv({ personalEmail: '', firstName: '', lastName: '', department: '', designation: '' });
-      Alert.alert(
-        'Invitation sent 📨',
-        `${data.personalEmail} has been invited (Temp ID ${data.tempEmployeeId}).` +
-          (data.devCode ? `\n\nDev mode — invite code: ${data.devCode}` : '\n\nThey\'ll receive an email with a one-time code.'),
-      );
-    } catch (e: any) {
-      Alert.alert('Could not send invite', getErrorMessage(e, 'Please try again.'));
-    } finally { setInviting(false); }
-  };
 
   /**
    * Real directory with today's actual presence. This previously fetched real
@@ -91,7 +66,11 @@ export default function PeopleScreen({ navigation }: any) {
       <View style={st.header}>
         <View style={st.titleRow}>
           <Text style={st.hTitle}>People</Text>
-          <TouchableOpacity style={st.inviteBtn} onPress={() => setInviteOpen(true)}>
+          {/* One onboarding pipeline, one entry point. This used to open a
+              separate invite modal that hit the old self-registration flow,
+              so HR had two buttons that did different things and only one of
+              them fed the review-and-forward process. */}
+          <TouchableOpacity style={st.inviteBtn} onPress={() => navigation?.navigate('OnboardNotifyCreate')}>
             <Text style={st.inviteBtnTx}>＋ Invite</Text>
           </TouchableOpacity>
         </View>
@@ -154,29 +133,6 @@ export default function PeopleScreen({ navigation }: any) {
         })}
       </ScrollView>
 
-      {/* ── Invite new hire modal ── */}
-      <Modal visible={inviteOpen} transparent animationType="slide" onRequestClose={() => setInviteOpen(false)}>
-        <View style={st.mOverlay}>
-          <View style={st.mSheet}>
-            <View style={st.mHandle} />
-            <Text style={st.mTitle}>Invite a new hire</Text>
-            <Text style={st.mSub}>They'll get a one-time code by email to self-register before joining.</Text>
-            <TextInput style={st.mInput} placeholder="Personal email *" placeholderTextColor="#9CA3AF" autoCapitalize="none" keyboardType="email-address" value={inv.personalEmail} onChangeText={(v) => setInvF('personalEmail', v)} />
-            <View style={st.mRow}>
-              <TextInput style={[st.mInput, { flex: 1 }]} placeholder="First name" placeholderTextColor="#9CA3AF" value={inv.firstName} onChangeText={(v) => setInvF('firstName', v)} />
-              <TextInput style={[st.mInput, { flex: 1 }]} placeholder="Last name" placeholderTextColor="#9CA3AF" value={inv.lastName} onChangeText={(v) => setInvF('lastName', v)} />
-            </View>
-            <View style={st.mRow}>
-              <TextInput style={[st.mInput, { flex: 1 }]} placeholder="Department" placeholderTextColor="#9CA3AF" value={inv.department} onChangeText={(v) => setInvF('department', v)} />
-              <TextInput style={[st.mInput, { flex: 1 }]} placeholder="Designation" placeholderTextColor="#9CA3AF" value={inv.designation} onChangeText={(v) => setInvF('designation', v)} />
-            </View>
-            <TouchableOpacity style={st.mBtn} onPress={sendInvite} disabled={inviting}>
-              {inviting ? <ActivityIndicator color="#fff" /> : <Text style={st.mBtnTx}>Send invitation</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setInviteOpen(false)}><Text style={st.mCancel}>Cancel</Text></TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }

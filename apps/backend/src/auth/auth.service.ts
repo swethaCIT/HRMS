@@ -74,7 +74,10 @@ export class AuthService {
     // to keep testing passwords, and skipping the hash also avoids burning CPU
     // on attempts that cannot succeed.
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-      const mins = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
+      const mins = Math.max(
+        1,
+        Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000),
+      );
       fail('account temporarily locked');
       throw new UnauthorizedException(
         `Too many failed sign-in attempts. Try again in ${mins} minute(s).`,

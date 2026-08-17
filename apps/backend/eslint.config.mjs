@@ -75,4 +75,31 @@ export default tseslint.config(
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },
+  {
+    /**
+     * Spec files build hand-rolled TypeORM doubles — a fake `Repository` whose
+     * `find`/`findOne`/`save` accept the same open-ended options object the
+     * real driver does, and rows that are deliberately partial so a test can
+     * assert on one field without constructing a whole entity.
+     *
+     * Typing those fakes to satisfy `no-unsafe-*` means either reimplementing
+     * TypeORM's option generics in the test harness, or sprinkling assertions
+     * that assert exactly what the rule is trying to prevent being assumed.
+     * Neither makes the tests better, and neither protects production data:
+     * the rules exist to stop untyped values flowing into real request and
+     * persistence paths, which is where they remain enabled.
+     *
+     * Scoped OFF here rather than left as noise, so the warning count in
+     * application code stays a number worth reading.
+     */
+    files: ['**/*.spec.ts', '**/*.e2e-spec.ts', 'test/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/unbound-method': 'off',
+    },
+  },
 );

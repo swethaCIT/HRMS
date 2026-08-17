@@ -26,11 +26,9 @@ export enum OnboardStatus {
 
 /**
  * A pre-onboarding candidate record — created by HR before the person has any
- * HRMS account. Deliberately separate from `OnboardingInvite` (see
- * ../../onboarding/entities/onboarding-invite.entity.ts), which is a different,
- * simpler self-registration flow (typed OTP, provisions a User immediately).
- * This one collects a full onboarding form over a long-lived link and never
- * creates a User/Employee itself — see EmployeesService.create().
+ * HRMS account. Collects a full onboarding form through the credential-gated
+ * candidate portal and never creates a User/Employee itself; an admin
+ * provisions the account separately once onboarding is approved.
  */
 @Entity('onboarding_records')
 export class OnboardingRecord {

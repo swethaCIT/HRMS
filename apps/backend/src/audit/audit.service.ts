@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, FindOptionsWhere, Repository } from 'typeorm';
 import { AuditAction, AuditLog } from './entities/audit-log.entity';
 import { clampPaging } from '../common/utils/pagination';
+import { errorMessage } from '../common/utils/errors';
 
 export interface AuditActor {
   id?: string;
@@ -82,8 +83,8 @@ export class AuditService {
           success: entry.success ?? true,
         }),
       );
-    } catch (err: any) {
-      this.logger.error(`Failed to write audit entry: ${err?.message}`);
+    } catch (err: unknown) {
+      this.logger.error(`Failed to write audit entry: ${errorMessage(err)}`);
     }
   }
 
@@ -178,9 +179,9 @@ export class AuditService {
       .where('a.createdAt >= :since', { since })
       .groupBy('a.action')
       .orderBy('count', 'DESC')
-      .getRawMany();
+      .getRawMany<{ action: string; count: string }>();
     const failures = await this.repo.count({ where: { success: false } });
-    const total = rows.reduce((s, r) => s + Number(r.count), 0);
+    const total = rows.reduce((sum, r) => sum + Number(r.count), 0);
     return { days, total, failures, byAction: rows };
   }
 }
