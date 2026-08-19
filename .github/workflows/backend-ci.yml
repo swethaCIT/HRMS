@@ -56,9 +56,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # NOT `npm run lint` — that script is `eslint --fix`, which repairs every
+      # fixable problem and exits 0. In CI the repaired files are discarded with
+      # the runner, so formatting and any auto-fixable error class could never
+      # fail a build. Run eslint read-only so it actually gates.
       - name: Run lint
         working-directory: apps/backend
-        run: npm run lint
+        run: npx eslint src test
 
       - name: Run tests
         working-directory: apps/backend
