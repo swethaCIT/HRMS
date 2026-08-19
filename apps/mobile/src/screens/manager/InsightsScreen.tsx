@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, StatusBar, Dimensions, RefreshControl,
 } from 'react-native';
-import Svg, { Circle, Rect, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Rect, G, Line, Text as SvgText } from 'react-native-svg';
 import { T } from '../../data/managerData';
 import { analyticsApi } from '../../services/api';
 
@@ -12,17 +12,7 @@ const withColors = (arr: { label: string; value: number }[]) =>
   arr.map((d, i) => ({ ...d, color: PALETTE[i % PALETTE.length] }));
 
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
-const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 /* Parse "09:02 AM" → minutes since midnight (null when absent). */
-const toMinutes = (t?: string): number | null => {
-  if (!t) return null;
-  const m = t.match(/(\d+):(\d+)\s*(AM|PM)/i);
-  if (!m) return null;
-  let h = (+m[1]) % 12;
-  if (/pm/i.test(m[3])) h += 12;
-  return h * 60 + (+m[2]);
-};
-
 /* ── Donut ── */
 function Donut({ data, total }: { data: { label: string; value: number; color: string }[]; total: number }) {
   const size = 140, stroke = 22, r = (size - stroke) / 2, c = 2 * Math.PI * r;
@@ -80,29 +70,6 @@ function BarChart({ values, color = T.primary }: { values: number[]; color?: str
 }
 
 /* ── Line / area chart ── */
-function LineChart({ values, max, color, fill }: { values: number[]; max: number; color: string; fill?: boolean }) {
-  const w = width - 64, h = 132, pad = 16;
-  const n = values.length;
-  const stepX = (w - pad * 2) / Math.max(1, n - 1);
-  const yOf = (v: number) => pad + (h - pad * 2) * (1 - v / max);
-  const pts = values.map((v, i) => `${pad + stepX * i},${yOf(v)}`).join(' ');
-  const baseline = yOf(0);
-  const areaPts = `${pad},${baseline} ${pts} ${pad + stepX * (n - 1)},${baseline}`;
-  return (
-    <Svg width={w} height={h}>
-      {[0, max / 2, max].map((g, i) => {
-        const y = yOf(g);
-        return <Line key={i} x1={0} y1={y} x2={w} y2={y} stroke="#F3F4F6" strokeWidth={1} />;
-      })}
-      {fill && <Polyline points={areaPts} fill={color} fillOpacity={0.1} stroke="none" />}
-      <Polyline points={pts} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-      {values.map((v, i) => (
-        <Circle key={i} cx={pad + stepX * i} cy={yOf(v)} r={4} fill="#FFF" stroke={color} strokeWidth={2.5} />
-      ))}
-    </Svg>
-  );
-}
-
 /* Small ▲/▼ delta pill */
 function Delta({ value, suffix = '%', invert = false }: { value: number; suffix?: string; invert?: boolean }) {
   const up = value >= 0;

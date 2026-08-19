@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert,
 } from 'react-native';
-import { employeeApi, projectApi } from '../../services/api';
+import { projectApi } from '../../services/api';
 import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Avatar, BoardHeader } from './components';

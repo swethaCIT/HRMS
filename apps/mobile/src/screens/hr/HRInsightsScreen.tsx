@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, StatusBar, Dimensions, RefreshControl,
 } from 'react-native';
-import Svg, { Circle, Rect, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polyline } from 'react-native-svg';
 import { T } from '../../data/hrData';
 import { analyticsApi } from '../../services/api';
 
@@ -58,35 +58,6 @@ function LineChart({ values, max, color, fill }: { values: number[]; max: number
 }
 
 /* ── Grouped bar chart (two series) ── */
-function GroupedBars({ a, b, max, ca, cb }: { a: number[]; b: number[]; max: number; ca: string; cb: string }) {
-  const w = width - 64, h = 128, pad = 18;
-  const n = a.length;
-  const slot = (w - pad * 2) / n;
-  const barW = slot * 0.28;
-  const yBase = h - pad;
-  return (
-    <Svg width={w} height={h}>
-      {[0, max / 2, max].map((g, i) => {
-        const y = pad + (h - pad * 2) * (1 - g / max);
-        return <Line key={i} x1={0} y1={y} x2={w} y2={y} stroke="#F3F4F6" strokeWidth={1} />;
-      })}
-      {a.map((_, i) => {
-        const cx = pad + slot * i + slot / 2;
-        const hA = (h - pad * 2) * (a[i] / max);
-        const hB = (h - pad * 2) * (b[i] / max);
-        return (
-          <G key={i}>
-            <Rect x={cx - barW - 2} y={yBase - hA} width={barW} height={hA} rx={3} fill={ca} />
-            <Rect x={cx + 2} y={yBase - hB} width={barW} height={hB} rx={3} fill={cb} />
-            <SvgText x={cx - barW / 2 - 2} y={yBase - hA - 4} fontSize={9} fontWeight="700" fill={T.faint} textAnchor="middle">{a[i]}</SvgText>
-            <SvgText x={cx + barW / 2 + 2} y={yBase - hB - 4} fontSize={9} fontWeight="700" fill={T.faint} textAnchor="middle">{b[i]}</SvgText>
-          </G>
-        );
-      })}
-    </Svg>
-  );
-}
-
 /* ── Semicircle gauge (0–100) ── */
 function Gauge({ pct, color = T.primary }: { pct: number; color?: string }) {
   const size = 176, stroke = 18, r = (size - stroke) / 2, c = 2 * Math.PI * r;
@@ -108,15 +79,6 @@ function Gauge({ pct, color = T.primary }: { pct: number; color?: string }) {
 const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
 /* Small ▲/▼ delta pill */
-function Delta({ value, suffix = '%', invert = false }: { value: number; suffix?: string; invert?: boolean }) {
-  const up = value >= 0;
-  const good = invert ? !up : up;
-  const color = value === 0 ? T.faint : good ? '#10B981' : '#EF4444';
-  return (
-    <Text style={[st.delta, { color }]}>{value === 0 ? '▬' : up ? '▲' : '▼'} {Math.abs(value)}{suffix}</Text>
-  );
-}
-
 export default function HRInsightsScreen() {
   const [sum, setSum] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);

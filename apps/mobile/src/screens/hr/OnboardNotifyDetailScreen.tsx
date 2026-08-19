@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { T, TINT } from '../../data/hrData';
-import { onboardNotifyApi, employeeApi } from '../../services/api';
+import { onboardNotifyApi } from '../../services/api';
 import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { useLivePolling } from '../../utils/useLivePolling';

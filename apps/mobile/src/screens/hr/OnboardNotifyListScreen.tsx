@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl, Alert, ActivityIndicator } from 'react-native';
 import { T, TINT } from '../../data/hrData';
 import { avatarColor, initialsOf } from '../../data/managerData';

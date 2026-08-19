@@ -146,11 +146,16 @@ export class TicketsService {
         .findOne(ticket.createdById)
         .catch(() => null);
       if (creator?.email) await this.mail.send(creator.email, title, body);
-      if (creator?.fcmToken)
-        await this.notifications.sendToDevice(creator.fcmToken, title, body, {
-          type: 'ticket',
-          ticketId: ticket.id,
-        });
+      if (creator?.expoPushToken)
+        await this.notifications.sendToDevice(
+          creator.expoPushToken,
+          title,
+          body,
+          {
+            type: 'ticket',
+            ticketId: ticket.id,
+          },
+        );
     } catch (err: any) {
       this.logger.error(
         `Failed to create ticket notification: ${err?.message}`,
@@ -168,9 +173,9 @@ export class TicketsService {
       const applicantBody = `Your ticket ${ticket.ticketId} — "${ticket.subject}" has been submitted and is pending approval.`;
       if (creator?.email)
         await this.mail.send(creator.email, applicantSubject, applicantBody);
-      if (creator?.fcmToken)
+      if (creator?.expoPushToken)
         await this.notifications.sendToDevice(
-          creator.fcmToken,
+          creator.expoPushToken,
           applicantSubject,
           applicantBody,
           { type: 'ticket', ticketId: ticket.id },
@@ -189,7 +194,7 @@ export class TicketsService {
         ),
       );
       const approverTokens = approvers
-        .map((a) => a.fcmToken)
+        .map((a) => a.expoPushToken)
         .filter((t): t is string => !!t);
       await this.notifications.sendToMultiple(
         approverTokens,

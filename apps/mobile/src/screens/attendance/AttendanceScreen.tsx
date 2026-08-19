@@ -1,10 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Dimensions, Modal, TextInput,
+  StatusBar, Modal, TextInput,
 } from 'react-native';
-
-const { width } = Dimensions.get('window');
 
 /* ── Types ── */
 interface Session {

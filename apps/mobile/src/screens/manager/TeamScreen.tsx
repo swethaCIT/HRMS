@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput,
 } from 'react-native';
@@ -6,7 +6,6 @@ import {
   T, PRESENCE_META, Presence, initialsOf, avatarColor, TeamMember,
 } from '../../data/managerData';
 import { useDirectory } from '../../utils/useOrgAnalytics';
-import { employeeApi } from '../../services/api';
 
 const FILTERS: { key: 'all' | Presence; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -32,7 +31,7 @@ export default function TeamScreen({ navigation }: any) {
    * nothing. Metrics the API does not expose are now left undefined and render
    * as "—" instead of being fabricated.
    */
-  const { people, loaded, offline } = useDirectory();
+  const { people, offline } = useDirectory();
 
   const team: TeamMember[] = useMemo(
     () =>

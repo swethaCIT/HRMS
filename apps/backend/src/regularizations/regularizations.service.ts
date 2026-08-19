@@ -120,8 +120,8 @@ export class RegularizationsService {
         NotificationType.SYSTEM,
       );
       if (user.email) await this.mail.send(user.email, title, body);
-      if (user.fcmToken)
-        await this.notifications.sendToDevice(user.fcmToken, title, body, {
+      if (user.expoPushToken)
+        await this.notifications.sendToDevice(user.expoPushToken, title, body, {
           type: 'regularization',
           regularizationId: reg.id,
         });
@@ -155,9 +155,9 @@ export class RegularizationsService {
           applicantSubject,
           applicantBody,
         );
-      if (applicantUser?.fcmToken)
+      if (applicantUser?.expoPushToken)
         await this.notifications.sendToDevice(
-          applicantUser.fcmToken,
+          applicantUser.expoPushToken,
           applicantSubject,
           applicantBody,
           { type: 'regularization', regularizationId: reg.id },
@@ -176,7 +176,7 @@ export class RegularizationsService {
         ),
       );
       const approverTokens = approvers
-        .map((a) => a.fcmToken)
+        .map((a) => a.expoPushToken)
         .filter((t): t is string => !!t);
       await this.notifications.sendToMultiple(
         approverTokens,

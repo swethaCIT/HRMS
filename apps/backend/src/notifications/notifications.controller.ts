@@ -33,11 +33,11 @@ export class NotificationsController {
 
   /** Register/refresh the signed-in user's own FCM device token — self-service, no role check needed. */
   @Patch('fcm-token')
-  async updateFcmToken(
+  async updateExpoPushToken(
     @CurrentUser('id') userId: string,
     @Body('token') token: string,
   ) {
-    await this.usersService.updateFcmToken(userId, token);
+    await this.usersService.updateExpoPushToken(userId, token);
     return { success: true };
   }
 

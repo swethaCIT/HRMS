@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, StatusBar,
   ActivityIndicator, Alert,
 } from 'react-native';
-import { employeeApi, projectApi } from '../../services/api';
+import { projectApi } from '../../services/api';
 import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { T, avatarColor, initialsOf } from '../../data/managerData';
@@ -28,7 +28,7 @@ const SQUAD_ROLES = ['Developer', 'QA', 'Designer', 'Tech Lead', 'Analyst'];
 export default function AddTeamMembersScreen({ route, navigation }: any) {
   const teamId: string = route?.params?.teamId;
   const teamName: string = route?.params?.teamName ?? 'this team';
-  const existingIds: string[] = route?.params?.existingIds ?? [];
+  const existingIdsParam: string[] | undefined = route?.params?.existingIds;
 
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,7 +39,10 @@ export default function AddTeamMembersScreen({ route, navigation }: any) {
   const [role, setRole] = useState<string>('Developer');
   const [access, setAccess] = useState<TeamAccessLevel>('contribute');
 
-  const alreadyOn = useMemo(() => new Set(existingIds), [existingIds]);
+  const alreadyOn = useMemo(
+    () => new Set(existingIdsParam ?? []),
+    [existingIdsParam],
+  );
 
   useEffect(() => {
     (async () => {
