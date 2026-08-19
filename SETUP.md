@@ -1,336 +1,346 @@
-# HRMS — Full Setup Guide (for an AI agent)
+# HRMS — Setup Guide
 
-> **Purpose:** This document lets an AI coding agent (e.g. Claude Code) set up this
-> entire project from scratch on a **new machine** and get the mobile app running on
-> an Android emulator, plus the backend + Supabase + database.
->
-> Read this whole file first, then execute the phases in order. After each phase run
-> its **✅ Verify** command and do not continue until it passes. A **Troubleshooting**
-> section at the end documents every real failure encountered while bootstrapping this
-> project — consult it whenever a step fails.
+Everything needed to get this repo running on a **new machine**: backend API,
+database, the Expo mobile app, and the candidate onboarding portal.
+
+Work through the phases in order. Each ends with a **✅ Verify** step — don't move
+on until it passes. [Troubleshooting](#troubleshooting) at the end lists every
+failure actually hit while bootstrapping this project.
+
+Related docs: [DEPLOYMENT.md](DEPLOYMENT.md) for shipping to production,
+[CANDIDATE_PORTAL.md](CANDIDATE_PORTAL.md) for the candidate portal API contract.
 
 ---
 
-## 0. What this project is
-
-A **Human Resource Management System (HRMS)**.
+## 0. What this is
 
 | Layer | Tech |
 |---|---|
-| Mobile app | React Native **0.86** + TypeScript (`apps/mobile`) |
-| Backend API | NestJS + TypeScript (`apps/backend`), global prefix `/api/v1`, port `3000` |
-| Database | PostgreSQL (TypeORM) |
-| Cache | Redis |
-| File storage | Supabase Storage (bucket `hrms-files`) |
-| Push (deferred) | Firebase FCM — **not configured yet**, env left blank on purpose |
-| Charts | `react-native-svg` |
-| Animations | `react-native-reanimated` v4 + `react-native-worklets` |
-| Repo layout | **npm workspaces monorepo** → deps hoist to the **repo-root `node_modules`** |
-| Infra (local) | Docker Compose (`docker-compose.dev.yml` = Postgres + Redis only) |
-| CI/CD | GitHub Actions (`.github/workflows/*`) |
-
-**Bottom tab order in the app:** Home → Tickets → Leave → Profile.
-Other screens (Payslip, Timesheet, Assets, Ticket detail, Raise-a-ticket) are pushed
-on top of the tabs.
+| Mobile app | **Expo SDK 57** + React Native 0.86 + TypeScript (`apps/mobile`) |
+| Backend API | NestJS + TypeScript (`apps/backend`), prefix `/api/v1`, port `3000` |
+| Database | PostgreSQL via TypeORM (Supabase, or local Docker) |
+| Cache | Redis (optional — falls back to in-memory) |
+| File storage | Supabase Storage, bucket `hrms-files` |
+| Email | Nodemailer (Gmail App Password or SMTP); logs to console when unset |
+| Push | Expo push (`expo-notifications`) — needs a dev build, not Expo Go |
+| Candidate portal | Separate front end (Vercel); this repo serves only the API |
+| Repo layout | **npm workspaces monorepo** — deps hoist to the **root** `node_modules` |
 
 ---
 
-## 1. ⚠️ Critical constraints — read before doing anything
+## 1. Constraints — read before doing anything
 
-These caused real, hours-long failures. Honor them up front.
+These each cost real hours. Honour them up front.
 
-1. **Clone to a SHORT path. Never inside OneDrive / deep folders.**
-   The Android C++ (NDK/ninja) build mirrors absolute paths for each object file and
-   **breaks past the Windows 260-char limit**. Enabling `LongPathsEnabled` does **not**
-   fix it (the NDK's bundled `ninja` ignores it).
-   - ✅ Use `C:\HRMS` (Windows) or `~/HRMS` (macOS/Linux).
-   - ❌ Never `C:\Users\<you>\OneDrive\Desktop\...\HRMS`.
+1. **Clone to a SHORT path. Never inside OneDrive or a deep folder.**
+   The Android C++/NDK build mirrors absolute paths per object file and breaks past
+   the Windows 260-char limit. `LongPathsEnabled` does **not** help — the NDK's
+   bundled `ninja` ignores it.
+   ✅ `C:\HRMS` · ❌ `C:\Users\you\OneDrive\Desktop\...\HRMS`
 
-2. **Use JDK 17.** Not 21, not 25. React Native 0.86 is built/tested on JDK 17.
-   Make sure `JAVA_HOME` points at a **17** JDK even if newer JDKs are installed.
+2. **Use JDK 17.** Not 21, not 25. Only needed if you build the native Android app.
 
-3. **This is an npm-workspaces monorepo.** All dependencies hoist to the **root**
-   `node_modules`, *not* `apps/mobile/node_modules`. The repo is already configured for
-   this (see `apps/mobile/android/settings.gradle`, `app/build.gradle`, and
-   `apps/mobile/metro.config.js`). Do not "fix" those paths back to local node_modules.
+3. **Always `npm install` from the repo ROOT.** This is an npm workspace; installing
+   inside `apps/mobile` produces a nested, broken dependency tree.
 
-4. **Secrets live in `apps/backend/.env`** (gitignored). Copy from `.env.example`.
-   Never commit `.env`. Never expose the Supabase `service_role` key in the mobile app.
+4. **`react-native` is intentionally in the root `package.json`.** It looks
+   redundant. It forces npm to hoist React Native to the root `node_modules`;
+   without it npm nests it under `apps/mobile/node_modules` while hoisting
+   `jest-expo`, and **every mobile test fails at config load**. Don't "clean it up".
 
-5. **iOS requires a Mac.** On Windows/Linux, use **Android** only.
+5. **`apps/mobile/android` and `ios` are NOT in the repo.** They are generated from
+   `app.json` by `expo prebuild` and are gitignored. Edit `app.json` — never the
+   generated native files, which get overwritten.
 
----
+6. **Secrets live in `apps/backend/.env`**, which is gitignored and therefore
+   **absent on a fresh clone**. Copy `.env.example` and fill it in. Never commit it.
+   Never put the Supabase `service_role` key in the mobile app.
 
-## 2. Prerequisites to install
-
-Install these (versions are what the project is verified against):
-
-| Tool | Version | Windows install | macOS install |
-|---|---|---|---|
-| **Node.js** | 20 or 22 LTS | https://nodejs.org (.msi) | `brew install node@22` |
-| **Git** | any recent | https://git-scm.com | `brew install git` |
-| **JDK** | **17** (Temurin/Microsoft) | https://adoptium.net/temurin/releases/?version=17 | `brew install --cask temurin@17` |
-| **Android SDK** | via Android Studio **or** cmdline-tools | https://developer.android.com/studio | `brew install --cask android-studio` |
-| **Docker Desktop** | any recent (for DB/Redis) | https://docker.com | `brew install --cask docker` |
-| **Watchman** (mac only, optional) | latest | — | `brew install watchman` |
-
-**Android SDK packages required** (install via Android Studio SDK Manager or `sdkmanager`):
-- Platform: `platforms;android-36` (compileSdk 36) and a runnable image `platforms;android-34`
-- `build-tools;36.0.0`
-- `platform-tools`
-- `ndk;27.1.12297006`  ← exact version; the project pins it
-- `cmake;3.22.1`
-- A system image for the emulator: `system-images;android-34;google_apis;x86_64`
-
-> If installing the SDK without Android Studio, get **cmdline-tools** and run, e.g.:
-> ```
-> sdkmanager "platform-tools" "platforms;android-36" "platforms;android-34" \
->   "build-tools;36.0.0" "ndk;27.1.12297006" "cmake;3.22.1" \
->   "system-images;android-34;google_apis;x86_64"
-> sdkmanager --licenses
-> ```
+7. **iOS requires a Mac.** On Windows/Linux, use Android.
 
 ---
 
-## 3. Environment variables
+## 2. Prerequisites
 
-Set these **permanently** (User scope), then also for the current shell.
+| Tool | Version | Needed for |
+|---|---|---|
+| **Node.js** | 22 LTS (≥ 22.11) | everything |
+| **Git** | any recent | everything |
+| **JDK** | **17** (Temurin) | native Android build only |
+| **Android SDK** | via Android Studio | emulator / native build only |
+| **Docker Desktop** | any recent | local Postgres + Redis (skip if using Supabase) |
 
-### Windows (PowerShell)
-```powershell
-# Adjust the JDK path to your actual JDK 17 install:
-$jdk = "C:\Program Files\Eclipse Adoptium\jdk-17.0.19.10-hotspot"
-$sdk = "$env:LOCALAPPDATA\Android\Sdk"
+> **Make sure `node` is on your PATH.** `node --version` must work in a fresh
+> terminal. If Node is installed but unavailable, add its folder to PATH — otherwise
+> every `npm` command below fails with "not recognized".
 
-[Environment]::SetEnvironmentVariable("JAVA_HOME", $jdk, "User")
-[Environment]::SetEnvironmentVariable("ANDROID_HOME", $sdk, "User")
-$userPath = [Environment]::GetEnvironmentVariable("Path","User")
-$add = @("$jdk\bin","$sdk\platform-tools","$sdk\emulator","$sdk\cmdline-tools\latest\bin")
-$parts = ($userPath -split ';') | Where-Object { $_ -and ($add -notcontains $_) }
-[Environment]::SetEnvironmentVariable("Path", (($parts + $add) -join ';'), "User")
+Android SDK packages (SDK Manager): `platform-tools`, `build-tools;36.0.0`,
+`platforms;android-36`, plus a system image to run.
 
-# current session:
-$env:JAVA_HOME=$jdk; $env:ANDROID_HOME=$sdk
-$env:Path="$jdk\bin;$sdk\platform-tools;$sdk\emulator;$sdk\cmdline-tools\latest\bin;$env:Path"
+**✅ Verify:** `node --version` (v22.x) and `npm --version` both print.
+
+---
+
+## 3. Clone and install
+
+```bash
+git clone https://github.com/adithya11sci/HRMS.git C:/HRMS
+cd C:/HRMS
+npm install          # from the ROOT — installs backend + mobile together
 ```
 
-> ⚠️ New shells spawned by tooling may still inherit a stale `JAVA_HOME` (e.g. an old
-> JDK 11/25). If a build complains about the JDK, set `$env:JAVA_HOME` **inline** at the
-> top of that command.
+**✅ Verify:** `node -e "require('@react-native/jest-preset');console.log('ok')"`
+prints `ok`. If it throws `Cannot find module 'react-native'`, the hoist in
+constraint #4 didn't take — see [Troubleshooting](#troubleshooting).
 
-### macOS / Linux (bash/zsh)
+---
+
+## 4. Database
+
+Pick **one**.
+
+### Option A — Supabase (what this project uses)
+
+In the Supabase dashboard: **Project → Connect → ORMs/URI**, and create a Storage
+bucket named `hrms-files`.
+
+You need two connection strings — same host, different ports:
+
+| Var | Port | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `6543` | transaction pooler (pgbouncer) — runtime app queries |
+| `DIRECT_URL` | `5432` | session pooler — migrations and seeding (DDL) |
+
+Migrations must not run through pgbouncer, which is why both exist.
+
+### Option B — local Postgres + Redis in Docker
+
 ```bash
-export JAVA_HOME="$(/usr/libexec/java_home -v 17)"        # macOS
-export ANDROID_HOME="$HOME/Library/Android/sdk"           # macOS
-# Linux: export ANDROID_HOME="$HOME/Android/Sdk"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+docker compose -f docker-compose.dev.yml up -d
+```
+
+Leave `DATABASE_URL` blank; the backend falls back to the `DB_HOST`/`DB_PORT`/
+`DB_USERNAME`/`DB_PASSWORD`/`DB_NAME` variables.
+
+**✅ Verify:** `docker ps` shows postgres and redis, or your Supabase URI is to hand.
+
+---
+
+## 5. Backend environment
+
+```bash
+cp apps/backend/.env.example apps/backend/.env     # Windows: copy apps\backend\.env.example apps\backend\.env
+```
+
+Fill it in. **Required** — the app will not work without these:
+
+| Var | Notes |
+|---|---|
+| `DATABASE_URL` | Or the `DB_*` set for Option B |
+| `DIRECT_URL` | Session-pooler URI; migrations use it |
+| `JWT_SECRET` | Long random string. Generate a fresh one; don't reuse a shared value |
+
+**Needed for the onboarding + portal flow:**
+
+| Var | Notes |
+|---|---|
+| `GMAIL_USER` + `GMAIL_APP_PASSWORD` | **Both**, or email is only logged, never sent. A Gmail *App Password*, not your account password. Alternatively `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS` |
+| `MAIL_FROM` | From address on outbound mail |
+| `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Document uploads and the generated submission PDF. Service role key, not the anon key — RLS blocks anon writes |
+| `SUPABASE_BUCKET` | `hrms-files` |
+| `CANDIDATE_PORTAL_URL` | e.g. `https://hrms-candidate-portal.vercel.app`. Invite emails link to `<this>/login`, and the origin is added to CORS automatically. Leave blank to use the built-in fallback form |
+| `COMPANY_NAME` | Appears in invite emails and on the PDF |
+| `PUBLIC_BASE_URL` | This API's own URL, used by the built-in fallback form |
+
+**Optional:**
+
+| Var | Effect when unset |
+|---|---|
+| `CORS_ORIGINS` | ⚠️ **every origin is allowed.** Set before exposing the API |
+| `REDIS_URL` | In-memory cache — fine for a single instance |
+| `EXPO_ACCESS_TOKEN` | Push still works; only enables Expo's enhanced push security |
+| `ONBOARDING_TOKEN_SECRET` | Falls back to `JWT_SECRET` |
+| `ONBOARDING_TOKEN_EXPIRY_DAYS` | Defaults to 7 |
+
+Never set `EXPOSE_DEV_OTP` outside local development — it returns password-reset
+codes in the HTTP response.
+
+**✅ Verify:** `git status` does **not** list `apps/backend/.env`.
+
+---
+
+## 6. Migrations and seed data
+
+> `migration:run` executes the **compiled** data source (`dist/data-source.js`), so
+> you must build first. Skipping the build is the most common failure here.
+
+```bash
+npm run build   --workspace=apps/backend
+npm run migration:run --workspace=apps/backend
+```
+
+Skipping migrations leaves two things broken in ways that are hard to diagnose:
+`notifications.body` stays `varchar(255)`, so the detailed onboarding notification
+**fails to insert entirely** (Postgres rejects oversized values rather than
+truncating), and `onboarding_form_responses.submissionPdfPath` won't exist.
+
+Demo data (**local/staging only** — it inserts demo logins):
+
+```bash
+npm run seed --workspace=apps/backend
+```
+
+Demo accounts, password `Admin@123`:
+`admin@hrms.com` · `hr@hrms.com` · `manager@hrms.com` · `employee@hrms.com`
+
+**✅ Verify:** `npm run migration:show --workspace=apps/backend` shows every
+migration with `[X]`.
+
+---
+
+## 7. Run the backend
+
+```bash
+npm run start:dev --workspace=apps/backend     # or: npm run backend  (from root)
 ```
 
 **✅ Verify:**
+
+```bash
+curl http://localhost:3000/api/v1/health       # expect {"status":"ok","schema":true}
 ```
-java -version      # must print 17.x
-adb version        # must print a version
-echo $ANDROID_HOME # must point to the SDK
-```
+
+`"schema": false` means migrations haven't run — go back to phase 6.
+Interactive API docs: <http://localhost:3000/api/docs>.
 
 ---
 
-## 4. Clone the repo (to a SHORT path)
+## 8. Run the mobile app
+
+### Quickest path — Expo Go
 
 ```bash
-# Windows
-git clone <REPO_URL> C:/HRMS
-cd C:/HRMS
-
-# macOS/Linux
-git clone <REPO_URL> ~/HRMS
-cd ~/HRMS
+npm run mobile          # from root, or: cd apps/mobile && npx expo start
 ```
-Repo: `https://github.com/adithya11sci/HRMS.git`
 
-**✅ Verify:** `apps/mobile`, `apps/backend`, and root `package.json` (with
-`"workspaces": ["apps/backend","apps/mobile"]`) all exist.
+Press `a` (Android) / `i` (iOS), or scan the QR code. Everything works in Expo Go
+**except remote push notifications**, which Expo Go dropped in SDK 53.
 
----
+### Pointing the app at your backend
 
-## 5. Install dependencies (from repo root)
+All endpoint config is in [apps/mobile/src/config/env.ts](apps/mobile/src/config/env.ts)
+— the only place the host is defined.
+
+- Emulator/simulator: works as-is (`10.0.2.2:3000` on Android, `localhost:3000` on iOS).
+- **Physical device:** change `DEV_API_BASE_URL` to your machine's LAN address, e.g.
+  `http://192.168.1.20:3000/api/v1`. The phone cannot reach `localhost`.
+- Release builds use `PRODUCTION_API_BASE_URL`, deliberately empty so release builds
+  fail loudly instead of silently talking to nothing.
+
+### Native build (needed for push)
 
 ```bash
-npm install
-```
-This installs **both** workspaces and hoists everything to the root `node_modules`.
-
-**✅ Verify** (all must exist):
-```
-node_modules/react-native
-node_modules/react-native-worklets
-node_modules/react-native-svg
-node_modules/@react-native/gradle-plugin
-node_modules/@babel/runtime/helpers/interopRequireDefault.js
-```
-
----
-
-## 6. Backend env + Supabase
-
-```bash
-# from repo root
-cp apps/backend/.env.example apps/backend/.env      # Windows: copy apps\backend\.env.example apps\backend\.env
-```
-
-`.env.example` already contains the working **Supabase** values and a `JWT_SECRET`.
-Confirm `apps/backend/.env` has:
-```
-SUPABASE_URL=https://byojyhijauxqdbjundnj.supabase.co
-SUPABASE_ANON_KEY=<present>
-SUPABASE_SERVICE_ROLE_KEY=<present>     # backend only — never ship in mobile
-SUPABASE_BUCKET=hrms-files
-JWT_SECRET=<present>
-DB_HOST=localhost  DB_PORT=5432  DB_USERNAME=hrms_user  DB_PASSWORD=hrms_password  DB_NAME=hrms_db
-REDIS_HOST=localhost  REDIS_PORT=6379
-FIREBASE_PROJECT_ID=    # leave blank — Firebase FCM is deferred
-FIREBASE_CLIENT_EMAIL=
-FIREBASE_PRIVATE_KEY=
-```
-
-### Supabase notes
-- Storage bucket is **`hrms-files`** (already created in the Supabase project).
-- The backend uses the **`service_role`** key, which bypasses Row-Level-Security, so no
-  extra storage policies are required.
-- To point at a *different* Supabase project: create a bucket named `hrms-files`, then
-  replace `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` in `.env`.
-
-**✅ Verify:** `apps/backend/.env` exists and is **not** tracked by git
-(`git status` should not list it).
-
----
-
-## 7. Start infrastructure (Postgres + Redis) + backend
-
-```bash
-# from repo root — starts only Postgres + Redis (dev infra)
-docker compose -f docker-compose.dev.yml up -d
-
-# run the API (watch mode)
-npm run backend          # = nest start --watch in apps/backend
-```
-Backend serves at `http://localhost:3000/api/v1`.
-
-**✅ Verify:** `docker ps` shows postgres + redis healthy; the backend logs
-"Nest application successfully started".
-
-> The mobile app reaches the backend at **`http://10.0.2.2:3000/api/v1`** from the
-> Android emulator (`10.0.2.2` = host loopback). See `apps/mobile/src/services/api.ts`.
->
-> **You can skip this whole phase** and still explore the UI: the app has a
-> **demo-login fallback** (`apps/mobile/src/store/slices/authSlice.ts`) — if the backend
-> is unreachable, any email/password logs you into a demo session.
-
----
-
-## 8. Create + boot an Android emulator
-
-```bash
-# create an AVD from the installed system image (one-time)
-avdmanager create avd --name HRMS_Pixel \
-  --package "system-images;android-34;google_apis;x86_64" --device pixel_7 --force
-
-# boot it — use SOFTWARE rendering to avoid GPU-hang on many Windows/discrete-GPU setups
-emulator -avd HRMS_Pixel -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-```
-(On Windows the binaries are under `%LOCALAPPDATA%\Android\Sdk\emulator\` and
-`...\cmdline-tools\latest\bin\avdmanager.bat`. Pipe `"no"` into `avdmanager` to skip the
-custom-hardware-profile prompt.)
-
-**✅ Verify:** `adb devices` lists `emulator-5554   device`, and
-`adb shell getprop sys.boot_completed` returns `1`.
-
----
-
-## 9. Start Metro + build & install the app
-
-```bash
-# Terminal A — Metro bundler (from apps/mobile). Use --reset-cache on first run.
 cd apps/mobile
-npx react-native start --reset-cache
+npx expo prebuild --clean     # generates android/ + ios/ from app.json
+npx expo run:android          # needs JDK 17 + Android SDK
 ```
+
+Or from the repo root, `.\run-app.ps1` does the whole lot on Windows: installs deps,
+starts the backend, boots an emulator, builds, installs and launches.
+
+### Push notifications
+
+Push needs an EAS project id and a development build — it will not work in Expo Go:
+
 ```bash
-# Terminal B — build & install onto the running emulator
 cd apps/mobile
-npx react-native run-android
+npx eas init                                    # writes extra.eas.projectId into app.json
+npx eas build --profile development -p android  # profiles are in eas.json
 ```
 
-If `run-android` fails to invoke the Gradle wrapper (a known Windows quirk), build
-directly:
-```bash
-# Windows
-apps\mobile\android\gradlew.bat -p apps\mobile\android :app:installDebug -PreactNativeDevServerPort=8081
-# macOS/Linux
-./apps/mobile/android/gradlew -p apps/mobile/android :app:installDebug -PreactNativeDevServerPort=8081
-```
-> First build is heavy (compiles RN + reanimated + worklets + svg C++). Budget
-> **10–20 minutes** and **~10 GB free disk**. Subsequent builds are cached (~2 min).
+`extra.eas.projectId` is deliberately **absent** until `eas init` runs. Don't add a
+placeholder: a non-empty invalid id is truthy, so the "not configured" guard in
+`pushNotifications.ts` stops firing and token registration breaks instead of being
+skipped.
 
-Then make sure the emulator can reach Metro and launch:
-```bash
-adb reverse tcp:8081 tcp:8081
-adb shell monkey -p com.mobile -c android.intent.category.LAUNCHER 1
-```
-
-**✅ Verify:** the app opens to the **HRMS login** screen. Enter any email + password →
-**Sign In** → lands on the **Dashboard** ("Good Evening", Today's Attendance, etc.).
+**✅ Verify:** the app opens, and you can sign in with a demo account (requires the
+backend from phase 7).
 
 ---
 
-## 10. Quick "run it again later" cheat sheet
+## 9. Candidate onboarding portal
 
-```bash
-# 1) boot emulator (software rendering)
-emulator -avd HRMS_Pixel -gpu swiftshader_indirect -no-snapshot &
-# 2) bundler
-cd apps/mobile && npx react-native start
-# 3) (new terminal) install/run
-cd apps/mobile && npx react-native run-android
-#    then: adb reverse tcp:8081 tcp:8081
-```
+The candidate portal is a **separate front end**, not built from this repo. This repo
+provides its API.
+
+1. Set `CANDIDATE_PORTAL_URL` on the backend (phase 5). Its origin is added to CORS
+   automatically, so it needn't also be listed in `CORS_ORIGINS`.
+2. Set the portal's own API base to `http://<your-host>:3000/api/v1`.
+3. Build the portal UI from the spec and paste-ready prompt in
+   [CANDIDATE_PORTAL.md](CANDIDATE_PORTAL.md).
+
+Leave `CANDIDATE_PORTAL_URL` blank and invite emails instead link to the built-in
+server-rendered form at `/api/v1/onboard-portal`, which drives the same API and is
+enough to test the whole flow.
+
+**End-to-end check:** sign in as `hr@hrms.com` → create an onboarding record → the
+candidate gets a Login ID + password by email (or in the backend console when mail is
+unconfigured) → they complete the form → HR receives an in-app notification plus an
+email with the submission PDF attached.
 
 ---
 
-## Troubleshooting (every issue hit while bootstrapping this project)
+## 10. Verify the whole repo
+
+```bash
+# Backend
+npm run build   --workspace=apps/backend
+npx tsc --noEmit -p apps/backend/tsconfig.json
+cd apps/backend && npx eslint src && npx jest --ci && cd ../..
+
+# Mobile
+cd apps/mobile && npx tsc --noEmit && npx eslint . && npx jest --ci
+npx expo export --platform android --output-dir dist   # proves it bundles; dist/ is gitignored
+```
+
+Expected: **0 type errors, 0 lint errors**, 48 backend tests and 1 mobile test
+passing. Lint warnings are expected and don't fail anything.
+
+---
+
+## Troubleshooting
+
+### Setup / dependencies
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ninja: Filename longer than 260 characters` / `[CXX1101]` mid-C++ build | Project path too deep (Windows MAX_PATH); NDK ninja ignores `LongPathsEnabled` | **Move repo to a short path** like `C:\HRMS`. Delete stale `android/app/.cxx` + `build` and rebuild. |
-| `JAVA_HOME is set to an invalid directory` / wrong Java | `JAVA_HOME` points at old JDK (11/25) | Set `JAVA_HOME` to a **JDK 17**; set it **inline** in the build command if shells inherit a stale value. |
-| `Included build '.../apps/mobile/node_modules/@react-native/gradle-plugin' does not exist` | Monorepo hoisting — packages are in root `node_modules` | Already fixed in `settings.gradle` / `app/build.gradle` (paths point 3–4 levels up to root). Don't revert. |
-| `NDK ... did not have a source.properties file` | Corrupt/partial NDK | `sdkmanager "ndk;27.1.12297006"` (delete the broken folder first). |
-| `[Reanimated] react-native-worklets library not found` | Reanimated v4 split worklets out | `npm i react-native-worklets` (already in package.json) + ensure `babel.config.js` lists `'react-native-worklets/plugin'` **last**. |
-| Metro 500: `Unable to resolve module @babel/runtime/...` or any hoisted dep | Metro not monorepo-aware | Already fixed in `metro.config.js` (`watchFolders` + `nodeModulesPaths` include repo root). Restart Metro with `--reset-cache`. |
-| Emulator process starts then **hangs** (no `adb` device, nothing on port 5554/5555) | Host GPU/driver issue | Boot with `-gpu swiftshader_indirect` (software rendering). |
-| Red box: **"Unable to load script"** | Metro not running or no port forward | Start Metro, then `adb reverse tcp:8081 tcp:8081`, then reload (press `R` twice / tap RELOAD). |
-| `gradlew.bat is not recognized` from `run-android` | RN CLI wrapper-spawn quirk on Windows | Invoke Gradle directly with `-p apps\mobile\android :app:installDebug`. |
-| `There is not enough space on the disk` near end of build | Disk full (node_modules + build artifacts are several GB) | Free ≥10 GB. Remove stale duplicate `node_modules` / old build dirs. |
-| `Sign In` does nothing / network error | Backend not running | Expected — the **demo-login fallback** logs you in with any credentials. Start the backend (Phase 7) for real auth. |
+| `npm`/`node` "not recognized" | Node not on PATH | Add Node's install folder to PATH; confirm with `node --version` in a **new** terminal |
+| Mobile tests all fail: *"install @react-native/jest-preset"* | npm nested React Native under `apps/mobile/node_modules` instead of hoisting | Confirm `react-native` is in the **root** `package.json` (constraint #4), then `npm install` from the root |
+| `Error: self-signed certificate in certificate chain` from `npm`/`expo` | Corporate network intercepts TLS and Node doesn't trust its root CA | Export the root CA to a `.pem` and set `NODE_EXTRA_CA_CERTS` to it. Do **not** use `NODE_TLS_REJECT_UNAUTHORIZED=0` |
+| Metro 500 `Unable to resolve module @babel/runtime/...` | Metro not monorepo-aware | Already handled in `metro.config.js` (`watchFolders` + `nodeModulesPaths`). Restart with `npx expo start --clear` |
 
----
+### Backend
 
-## File-level reference (already-applied monorepo fixes — keep them)
+| Symptom | Cause | Fix |
+|---|---|---|
+| `/health` returns `"schema": false` | Migrations not run | Phase 6 — **build first**, then `migration:run` |
+| `migration:run` fails: cannot find `dist/data-source.js` | Ran before building | `npm run build --workspace=apps/backend` first |
+| Migration hangs or errors on DDL | Running through the pgbouncer pooler | Migrations use `DIRECT_URL` (port 5432), not `DATABASE_URL` (6543) |
+| HR never receives onboarding email | `GMAIL_APP_PASSWORD` empty ⇒ mail service is in dev mode | Set it (or the `SMTP_*` set). Until then the email body is written to the backend console — the in-app notification still works |
+| Onboarding notification never appears | `notifications.body` still `varchar(255)`; oversized insert is rejected | Run the migrations |
+| Upload/PDF fails: *"file storage is not configured"* | `SUPABASE_SERVICE_ROLE_KEY` missing | Set the **service role** key, not the anon key |
+| Portal login works in curl but fails in the browser | CORS | Set `CANDIDATE_PORTAL_URL`; its origin is allowed automatically |
+| `Could not reach file storage` | TLS-intercepting proxy | Point `NODE_EXTRA_CA_CERTS` at the proxy root CA |
 
-- `apps/mobile/android/settings.gradle` → `includeBuild("../../../node_modules/@react-native/gradle-plugin")`
-- `apps/mobile/android/app/build.gradle` → `reactNativeDir` / `codegenDir` / `cliFile` point at `../../../../node_modules/...`
-- `apps/mobile/metro.config.js` → `watchFolders: [workspaceRoot]` + `resolver.nodeModulesPaths`
-- `apps/mobile/babel.config.js` → `plugins: ['react-native-worklets/plugin']`
-- `apps/mobile/src/store/slices/authSlice.ts` → demo-login fallback when API unreachable
-- `apps/backend/.env` (gitignored) → Supabase + JWT + DB + Redis config
+### Mobile / Android
 
----
-
-## Firebase FCM (deferred — do later when asked)
-
-1. Firebase Console → create project → add an Android app with package id **`com.mobile`**.
-2. Download `google-services.json` → place in `apps/mobile/android/app/`.
-3. Project Settings → Service Accounts → **Generate new private key**; fill
-   `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` in
-   `apps/backend/.env`. Keep `FIREBASE_PRIVATE_KEY` on **one line** with literal `\n`.
-4. The backend already uses Firebase Admin SDK v14 (named imports from
-   `firebase-admin/app` + `firebase-admin/messaging`).
+| Symptom | Cause | Fix |
+|---|---|---|
+| `ninja: Filename longer than 260 characters` | Repo path too deep (Windows MAX_PATH); NDK ninja ignores `LongPathsEnabled` | Move the repo to `C:\HRMS`, delete `apps/mobile/android`, `expo prebuild --clean` |
+| `JAVA_HOME is set to an invalid directory` | Wrong JDK | Point `JAVA_HOME` at a **JDK 17** |
+| Gradle can't find the `android` folder | It's generated, not committed | `npx expo prebuild --clean` |
+| Red box **"Unable to load script"** | Dev server not running / no port forward | Start `npx expo start`, then `adb reverse tcp:8081 tcp:8081`, reload |
+| Emulator boots then hangs | Host GPU/driver | Start with `-gpu swiftshader_indirect` |
+| Push token never registers | Expo Go, or `eas init` not run | Push needs a development build and an EAS project id (phase 8) |
+| `app.json` change has no effect | Stale generated native project | `npx expo prebuild --clean` |
+| Disk full near the end of a build | `node_modules` + build output run to several GB | Free ≥ 10 GB |

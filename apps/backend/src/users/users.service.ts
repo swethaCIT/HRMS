@@ -152,23 +152,34 @@ export class UsersService {
   }
 
   /** Bump the consecutive-failure counter, locking the account at the cap. */
-  async registerFailedLogin(id: string, cap: number, lockMinutes: number): Promise<number> {
+  async registerFailedLogin(
+    id: string,
+    cap: number,
+    lockMinutes: number,
+  ): Promise<number> {
     const user = await this.findOne(id);
     const attempts = (user.failedLoginAttempts ?? 0) + 1;
-    const lockedUntil = attempts >= cap ? new Date(Date.now() + lockMinutes * 60_000) : null;
-    await this.userRepo.update(id, { failedLoginAttempts: attempts, lockedUntil });
+    const lockedUntil =
+      attempts >= cap ? new Date(Date.now() + lockMinutes * 60_000) : null;
+    await this.userRepo.update(id, {
+      failedLoginAttempts: attempts,
+      lockedUntil,
+    });
     await this.cache.del(`auth:user:${id}`);
     return attempts;
   }
 
   /** Clear the counter after a successful sign-in. */
   async clearFailedLogins(id: string): Promise<void> {
-    await this.userRepo.update(id, { failedLoginAttempts: 0, lockedUntil: null });
+    await this.userRepo.update(id, {
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+    });
     await this.cache.del(`auth:user:${id}`);
   }
 
-  async updateFcmToken(id: string, token: string): Promise<void> {
-    await this.userRepo.update(id, { fcmToken: token });
+  async updateExpoPushToken(id: string, token: string): Promise<void> {
+    await this.userRepo.update(id, { expoPushToken: token });
   }
 
   /* ── Password reset ── */

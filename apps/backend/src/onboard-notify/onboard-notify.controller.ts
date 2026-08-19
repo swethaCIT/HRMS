@@ -64,6 +64,12 @@ export class OnboardNotifyController {
     return this.service.findOne(id);
   }
 
+  /** Short-lived signed URL for the candidate's submission sheet — the same PDF that was emailed when they submitted. */
+  @Get(':id/submission-pdf')
+  submissionPdf(@Param('id') id: string) {
+    return this.service.submissionPdf(id);
+  }
+
   @Post(':id/resend')
   @SkipAudit()
   resend(@Param('id') id: string, @CurrentUser() user: User) {

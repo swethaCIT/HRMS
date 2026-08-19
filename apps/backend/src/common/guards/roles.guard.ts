@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { UserRole } from '../../users/entities/user.entity';
+import { AuthenticatedRequest } from '../types/authenticated-request';
 
 /**
  * Enforces @Roles(...) metadata. Must run after JwtAuthGuard (which sets request.user).
@@ -23,7 +24,7 @@ export class RolesGuard implements CanActivate {
     ]);
     if (!required || required.length === 0) return true;
 
-    const { user } = context.switchToHttp().getRequest();
+    const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (!user || !required.includes(user.role)) {
       throw new ForbiddenException('Insufficient role');
     }

@@ -16,9 +16,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * flow has no such counter, which makes its public verify endpoint an
  * unlimited-guess oracle against a 6-digit code — not repeating that here.
  */
-export class OnboardPortalCredentials1786950000000
-  implements MigrationInterface
-{
+export class OnboardPortalCredentials1786950000000 implements MigrationInterface {
   name = 'OnboardPortalCredentials1786950000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

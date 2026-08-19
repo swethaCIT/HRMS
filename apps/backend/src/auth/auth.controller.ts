@@ -37,11 +37,12 @@ export class AuthController {
    * Self-service account creation. **Disabled unless ALLOW_PUBLIC_REGISTRATION
    * is set**, and off by default.
    *
-   * Nothing in the product calls this: the real signup path is the invite flow
-   * (POST /onboarding/invite -> /verify -> /complete), which provisions a User
-   * AND an Employee together. This endpoint only ever created a User, leaving a
-   * half-provisioned account whose owner could sign in but had no employee
-   * record — every personal endpoint then 403'd on an `undefined` id.
+   * Nothing in the product calls this. Accounts are provisioned by an admin
+   * through POST /users plus POST /employees; candidate onboarding collects
+   * details via the portal but deliberately creates no login of its own.
+   * This endpoint only ever created a User, leaving a half-provisioned account
+   * whose owner could sign in but had no employee record — every personal
+   * endpoint then 403'd on an `undefined` id.
    *
    * Worse, it was an unauthenticated way into a company's HR system: a stranger
    * could mint a valid token and read the staff directory. That second half is

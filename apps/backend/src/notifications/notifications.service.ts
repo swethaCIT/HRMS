@@ -3,17 +3,38 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { LessThan, Repository } from 'typeorm';
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getMessaging } from 'firebase-admin/messaging';
 import {
   Notification,
   NotificationStatus,
   NotificationType,
 } from './entities/notification.entity';
-import { MailService } from '../mail/mail.service';
+import { MailService, MailAttachment } from '../mail/mail.service';
 import { UsersService } from '../users/users.service';
 
 const MAX_DELIVERY_ATTEMPTS = 3;
+
+const EXPO_PUSH_API = 'https://exp.host/--/api/v2/push/send';
+/** The Expo push API rejects a request carrying more than 100 messages. */
+const EXPO_PUSH_CHUNK_SIZE = 100;
+
+interface ExpoPushMessage {
+  to: string;
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+  sound?: 'default';
+  priority?: 'default' | 'normal' | 'high';
+}
+
+/** Expo tokens look like ExponentPushToken[xxxxxxxx]; anything else is not one. */
+function isExpoPushToken(token: string): boolean {
+  return (
+    typeof token === 'string' &&
+    (token.startsWith('ExponentPushToken[') ||
+      token.startsWith('ExpoPushToken[')) &&
+    token.endsWith(']')
+  );
+}
 
 @Injectable()
 export class NotificationsService implements OnModuleInit {
@@ -118,7 +139,10 @@ export class NotificationsService implements OnModuleInit {
    * best-effort and already never throws) — this is what the retry job
    * re-evaluates on later attempts.
    */
-  async dispatch(notification: Notification): Promise<void> {
+  async dispatch(
+    notification: Notification,
+    attachments?: MailAttachment[],
+  ): Promise<void> {
     const user = await this.users
       .findOne(notification.userId)
       .catch(() => null);
@@ -130,15 +154,21 @@ export class NotificationsService implements OnModuleInit {
         user.email,
         notification.title,
         notification.body,
+        // Only the first attempt carries attachments — the retry cron re-dispatches
+        // from the row alone and has no way to rebuild them, so a retried email
+        // arrives with the same body and without the file. That is the right
+        // trade: the body names what was attached, and the source of truth is
+        // the record itself, not the email.
+        attachments,
       );
       delivered = result.delivered;
     }
-    if (user?.fcmToken) {
+    if (user?.expoPushToken) {
       const data = notification.eventId
         ? { type: 'calendar', eventId: notification.eventId }
         : undefined;
       await this.sendToDevice(
-        user.fcmToken,
+        user.expoPushToken,
         notification.title,
         notification.body,
         data,
@@ -178,50 +208,37 @@ export class NotificationsService implements OnModuleInit {
       this.retrying = false;
     }
   }
-
   onModuleInit() {
-    const projectId = this.config.get<string>('FIREBASE_PROJECT_ID');
-    const clientEmail = this.config.get<string>('FIREBASE_CLIENT_EMAIL');
-    const privateKey = this.config
-      .get<string>('FIREBASE_PRIVATE_KEY')
-      ?.replace(/\\n/g, '\n');
-
-    // Firebase is optional — skip initialization (and push notifications) when
-    // credentials are not configured, so the API still boots in dev.
-    if (!projectId || !clientEmail || !privateKey) {
-      this.logger.warn(
-        'Firebase credentials not set — push notifications disabled',
-      );
-      return;
-    }
-
-    if (!getApps().length) {
-      initializeApp({
-        credential: cert({ projectId, clientEmail, privateKey }),
-      });
-    }
+    // Expo's push service needs no credentials for basic sending, so push works
+    // out of the box — unlike Firebase, which required a service-account key and
+    // a google-services.json that were never configured, leaving every push call
+    // a silent no-op.
+    //
+    // EXPO_ACCESS_TOKEN is optional; it enables Expo's enhanced security, which
+    // rejects sends that do not carry it.
     this.enabled = true;
-    this.logger.log('Firebase Admin initialized');
+    const scoped = this.config.get<string>('EXPO_ACCESS_TOKEN')
+      ? ' (access-token scoped)'
+      : '';
+    this.logger.log(`Expo push transport ready${scoped}`);
   }
 
+  /** Send to one device. Malformed tokens are dropped rather than posted. */
   async sendToDevice(
     token: string,
     title: string,
     body: string,
     data?: Record<string, string>,
   ): Promise<void> {
-    if (!this.enabled) return;
-    try {
-      await getMessaging().send({
-        token,
-        notification: { title, body },
-        data,
-        android: { priority: 'high' },
-        apns: { payload: { aps: { sound: 'default' } } },
-      });
-    } catch (error: any) {
-      this.logger.error(`Failed to send notification: ${error.message}`);
+    if (!isExpoPushToken(token)) {
+      this.logger.warn(
+        `Ignoring malformed Expo push token: ${String(token).slice(0, 24)}`,
+      );
+      return;
     }
+    await this.sendChunked([
+      { to: token, title, body, data, sound: 'default', priority: 'high' },
+    ]);
   }
 
   async sendToMultiple(
@@ -230,17 +247,59 @@ export class NotificationsService implements OnModuleInit {
     body: string,
     data?: Record<string, string>,
   ): Promise<void> {
-    if (!this.enabled || !tokens.length) return;
-    try {
-      await getMessaging().sendEachForMulticast({
-        tokens,
-        notification: { title, body },
+    const valid = (tokens ?? []).filter(isExpoPushToken);
+    if (!valid.length) return;
+    await this.sendChunked(
+      valid.map((to) => ({
+        to,
+        title,
+        body,
         data,
-      });
-    } catch (error: any) {
-      this.logger.error(
-        `Failed to send multicast notification: ${error.message}`,
-      );
+        sound: 'default' as const,
+        priority: 'high' as const,
+      })),
+    );
+  }
+
+  /**
+   * POSTs straight to the Expo push API rather than depending on
+   * expo-server-sdk, which ships ESM-only and does not import cleanly from this
+   * CommonJS build. The wire format is small and stable, so the dependency
+   * bought little and cost a build problem.
+   */
+  private async sendChunked(messages: ExpoPushMessage[]): Promise<void> {
+    const accessToken = this.config.get<string>('EXPO_ACCESS_TOKEN');
+    for (let i = 0; i < messages.length; i += EXPO_PUSH_CHUNK_SIZE) {
+      const chunk = messages.slice(i, i + EXPO_PUSH_CHUNK_SIZE);
+      try {
+        const res = await fetch(EXPO_PUSH_API, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify(chunk),
+        });
+        if (!res.ok) {
+          const text = (await res.text()).slice(0, 200);
+          this.logger.error(`Expo push API returned ${res.status}: ${text}`);
+          continue;
+        }
+        // Per-message tickets: one bad token must not hide the rest succeeding.
+        const payload = (await res.json()) as {
+          data?: { status: string; message?: string }[];
+        };
+        (payload.data ?? []).forEach((ticket, idx) => {
+          if (ticket.status === 'error') {
+            this.logger.warn(
+              `Expo push rejected ${chunk[idx]?.to}: ${ticket.message ?? 'unknown'}`,
+            );
+          }
+        });
+      } catch (error: any) {
+        this.logger.error(`Expo push send failed: ${error?.message}`);
+      }
     }
   }
 }

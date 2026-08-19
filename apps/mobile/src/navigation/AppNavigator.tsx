@@ -46,7 +46,6 @@ import AnnouncementsScreen   from '../screens/common/AnnouncementsScreen';
 import DocumentsScreen       from '../screens/common/DocumentsScreen';
 import Icon, { IconName }    from '../components/Icon';
 import ForgotPasswordScreen     from '../screens/auth/ForgotPasswordScreen';
-import OnboardingRegisterScreen from '../screens/auth/OnboardingRegisterScreen';
 
 /* Goals — Azure-Boards-style project management (projects → teams → sprints → work items) */
 import ProjectsScreen         from '../screens/projects/ProjectsScreen';
@@ -317,7 +316,6 @@ export default function AppNavigator() {
           <>
             <RootStack.Screen name="Login" component={LoginScreen} />
             <RootStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-            <RootStack.Screen name="OnboardingRegister" component={OnboardingRegisterScreen} />
           </>
         )}
       </RootStack.Navigator>

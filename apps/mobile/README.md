@@ -1,97 +1,81 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# HRMS Mobile (Expo)
 
-# Getting Started
+React Native app on **Expo SDK 57**, using the managed / Continuous Native
+Generation workflow: there is no checked-in `android/` or `ios/` folder. Both are
+generated from [`app.json`](app.json) by `expo prebuild`, so native config
+(icons, splash, permissions, notification channel) is changed by editing
+`app.json` — never by editing generated native files, which are overwritten.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
-
-## Step 1: Start Metro
-
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
+## Getting started
 
 ```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
+npm install            # from the REPO ROOT — this is an npm workspace
+npm run mobile         # or: cd apps/mobile && npx expo start
 ```
 
-## Step 2: Build and run your app
+Then press `a` / `i`, or scan the QR code.
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+### Expo Go vs a development build
 
-### Android
+Everything works in **Expo Go except remote push notifications**, which Expo Go
+dropped in SDK 53. The app already depends on `expo-dev-client`, so for push you
+need a development build:
 
 ```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+npx eas init                              # writes extra.eas.projectId into app.json
+npx eas build --profile development -p android
 ```
 
-### iOS
+`extra.eas.projectId` is deliberately **absent** from `app.json` until you run
+`eas init`. Do not put a placeholder there: a non-empty but invalid id is
+truthy, so the "not configured yet" guard in
+[src/utils/pushNotifications.ts](src/utils/pushNotifications.ts) stops firing and
+the app calls `getExpoPushTokenAsync` with a bogus id instead of quietly
+skipping registration.
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+Build profiles live in [eas.json](eas.json) (`development`, `preview`,
+`production`).
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+To build locally instead of on EAS:
 
 ```sh
-bundle install
+npx expo prebuild --clean                 # regenerates android/ + ios/
+npx expo run:android                      # needs Android SDK / Xcode installed
 ```
 
-Then, and every time you update your native dependencies, run:
+## Pointing the app at a backend
+
+All endpoint configuration is in [src/config/env.ts](src/config/env.ts) — the
+only place the backend host is defined.
+
+- **Debug builds** talk to `10.0.2.2:3000` on Android (the emulator's alias for
+  your machine) and `localhost:3000` on iOS. Testing on a physical device? Change
+  `DEV_API_BASE_URL` to your machine's LAN address.
+- **Release builds** use `PRODUCTION_API_BASE_URL`, which is **empty on purpose**.
+  Release builds fail loudly while it is unset rather than silently talking to
+  nothing. Set it to your deployed API (`https://…/api/v1`) before shipping.
+
+## Checks
 
 ```sh
-bundle exec pod install
+npx tsc --noEmit                          # types
+npx jest                                  # tests
+npx eslint .                              # lint
+npx expo export --platform android        # verify the bundle builds, no device needed
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+## Two things that will confuse you otherwise
 
-```sh
-# Using npm
-npm run ios
+**`react-native` is declared in the repo-root `package.json`.** It looks
+redundant — the app already depends on it. It is there to force npm to hoist
+React Native to the root `node_modules`. Without it npm nests React Native under
+`apps/mobile/node_modules` while hoisting `jest-expo` and
+`@react-native/jest-preset` to the root; the hoisted preset then does a bare
+`require('react-native')`, cannot see the nested copy, and every test fails at
+config load with "please install @react-native/jest-preset". With the root entry
+there is exactly one copy of React Native, resolvable from both places.
 
-# OR using Yarn
-yarn ios
-```
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+**Metro needs the monorepo wiring in [metro.config.js](metro.config.js).**
+`watchFolders` and `resolver.nodeModulesPaths` point at the workspace root
+because dependencies are hoisted there. Remove them and Metro cannot resolve
+most of the app's imports.

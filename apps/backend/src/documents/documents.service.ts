@@ -54,7 +54,7 @@ export class DocumentsService {
   }
 
   async upload(
-    file: any,
+    file: Express.Multer.File,
     employeeId: string,
     category: string,
     uploadedById: string,

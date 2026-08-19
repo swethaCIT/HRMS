@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert,
 } from 'react-native';
-import { employeeApi, projectApi, workItemApi } from '../../services/api';
+import { projectApi, workItemApi } from '../../services/api';
 import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Avatar, BoardHeader } from './components';

@@ -1,3 +1,4 @@
+import type { Server as HttpServer } from 'http';
 import { NestFactory, Reflector } from '@nestjs/core';
 import {
   ValidationPipe,
@@ -9,13 +10,16 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
+import { errorMessage } from './common/utils/errors';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
 // Process-level guards: a stray rejection/exception must NOT take the server down
 // for every connected user. Log it and keep serving; let the orchestrator restart
 // only on a truly fatal, repeated condition.
-process.on('unhandledRejection', (reason) => {
-  new Logger('Process').error(`Unhandled promise rejection: ${reason}`);
+process.on('unhandledRejection', (reason: unknown) => {
+  new Logger('Process').error(
+    `Unhandled promise rejection: ${errorMessage(reason)}`,
+  );
 });
 process.on('uncaughtException', (err) => {
   new Logger('Process').error(
@@ -43,6 +47,24 @@ async function bootstrap() {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+
+  // The candidate portal is a separate deployment that calls this API from the
+  // browser, so its origin is folded in automatically. Leaving it to be listed
+  // by hand in CORS_ORIGINS is how you get a portal that signs candidates in
+  // fine from a curl test and fails for every real one: the login POST is
+  // blocked by the browser, not the server, so the API logs look clean.
+  const portalUrl = process.env.CANDIDATE_PORTAL_URL?.trim();
+  if (origins.length && portalUrl) {
+    try {
+      const portalOrigin = new URL(portalUrl).origin;
+      if (!origins.includes(portalOrigin)) origins.push(portalOrigin);
+    } catch {
+      new Logger('Bootstrap').warn(
+        `CANDIDATE_PORTAL_URL is not a valid URL ("${portalUrl}") — not added to CORS origins`,
+      );
+    }
+  }
+
   app.enableCors({
     origin: origins.length ? origins : true,
     credentials: true,
@@ -51,7 +73,12 @@ async function bootstrap() {
   // Behind a load balancer/reverse proxy the client IP arrives in X-Forwarded-For.
   // Trust the first proxy hop so per-IP rate limiting keys off the real client
   // instead of treating every user as the single proxy IP.
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  // getInstance() is `any` — it returns whichever underlying framework
+  // instance is in use. Naming the one method we call keeps the cast local.
+  const expressInstance = app.getHttpAdapter().getInstance() as {
+    set: (key: string, value: unknown) => void;
+  };
+  expressInstance.set('trust proxy', 1);
 
   app.setGlobalPrefix('api/v1');
 
@@ -96,7 +123,9 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = process.env.PORT ?? 3000;
-  const server = await app.listen(port);
+  // `listen` resolves to the Node http.Server; naming it makes the four
+  // timeout assignments below checked rather than member access on `any`.
+  const server: HttpServer = await app.listen(port);
 
   // Tune the underlying HTTP server for many concurrent keep-alive clients.
   // headersTimeout must exceed keepAliveTimeout to avoid spurious 502s behind
@@ -109,4 +138,6 @@ async function bootstrap() {
   console.log(`🚀 HRMS Backend running on http://localhost:${port}/api/v1`);
   console.log(`📚 Swagger docs at http://localhost:${port}/api/docs`);
 }
-bootstrap();
+// Explicitly ignored: nothing can await bootstrap at module top level, and the
+// process-level handlers above already log anything it rejects with.
+void bootstrap();

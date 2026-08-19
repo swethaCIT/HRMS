@@ -5,10 +5,37 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { Response } from 'express';
 import { SKIP_AUDIT } from './skip-audit.decorator';
+import { AuthenticatedRequest } from '../common/types/authenticated-request';
+import { httpStatusOf } from '../common/utils/errors';
 import { Observable, tap } from 'rxjs';
 import { AuditAction } from './entities/audit-log.entity';
 import { AuditService } from './audit.service';
+
+/**
+ * The request fields this interceptor reads. `route` is attached by Express at
+ * dispatch and is absent on a 404, hence optional; `params` is widened from
+ * AuthenticatedRequest because the interceptor runs on every route, not just
+ * ones with a `:token`.
+ */
+interface AuditRequest extends Omit<AuthenticatedRequest, 'params' | 'route'> {
+  route?: { path?: string };
+  params?: Record<string, string | undefined>;
+}
+
+/**
+ * Reads the client address from `x-forwarded-for`. The header arrives as a
+ * string, an array (when set more than once by a proxy chain), or undefined —
+ * the previous `as string` cast quietly produced `undefined.split` territory
+ * on the array case.
+ */
+function forwardedFor(
+  header: string | string[] | undefined,
+): string | undefined {
+  const raw = Array.isArray(header) ? header[0] : header;
+  return raw?.split(',')[0]?.trim() || undefined;
+}
 
 /**
  * Records every state-changing request automatically.
@@ -45,9 +72,9 @@ export class AuditInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     if (context.getType() !== 'http') return next.handle();
 
-    const req = context.switchToHttp().getRequest();
-    const method: string = req.method;
-    const path: string = req.route?.path ?? req.url;
+    const req = context.switchToHttp().getRequest<AuditRequest>();
+    const method = req.method;
+    const path = req.route?.path ?? req.url;
 
     if (!AuditInterceptor.MUTATING.has(method)) return next.handle();
     if (AuditInterceptor.SKIP.some((re) => re.test(path))) return next.handle();
@@ -61,7 +88,7 @@ export class AuditInterceptor implements NestInterceptor {
     ]);
 
     const write = (statusCode: number, success: boolean) => {
-      const res = context.switchToHttp().getResponse();
+      const res = context.switchToHttp().getResponse<Response>();
       void this.audit.record({
         action: this.actionFor(method, path),
         entityType: this.entityFor(path),
@@ -73,9 +100,7 @@ export class AuditInterceptor implements NestInterceptor {
         },
         method,
         path: req.originalUrl ?? path,
-        ip:
-          (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-          req.ip,
+        ip: forwardedFor(req.headers['x-forwarded-for']) || req.ip,
         userAgent: req.headers['user-agent'],
         statusCode: statusCode ?? res?.statusCode,
         success,
@@ -92,9 +117,12 @@ export class AuditInterceptor implements NestInterceptor {
       tap({
         next: () => {
           if (!selfLogs)
-            write(context.switchToHttp().getResponse()?.statusCode, true);
+            write(
+              context.switchToHttp().getResponse<Response>()?.statusCode,
+              true,
+            );
         },
-        error: (err) => write(err?.status ?? err?.statusCode ?? 500, false),
+        error: (err: unknown) => write(httpStatusOf(err), false),
       }),
     );
   }

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, StatusBar, Modal, ActivityIndicator, Alert,
@@ -13,7 +13,7 @@ import { getErrorMessage } from '../../utils/errorMessage';
 type Step = 1 | 2 | 3;
 const STEP_TITLES: Record<Step, string> = { 1: 'Basic Details', 2: 'Describe', 3: 'Review' };
 
-export default function RaiseTicketScreen({ navigation, route }: any) {
+export default function RaiseTicketScreen({ navigation }: any) {
   const [step, setStep] = useState<Step>(1);
 
   /* form state */

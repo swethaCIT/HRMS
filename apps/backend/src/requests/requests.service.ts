@@ -88,9 +88,9 @@ export class RequestsService {
       const applicantBody = `Your ${request.kind} request — "${request.title}" has been submitted and is pending approval.`;
       if (creator?.email)
         await this.mail.send(creator.email, applicantSubject, applicantBody);
-      if (creator?.fcmToken)
+      if (creator?.expoPushToken)
         await this.notifications.sendToDevice(
-          creator.fcmToken,
+          creator.expoPushToken,
           applicantSubject,
           applicantBody,
           { type: 'request', requestId: request.id },
@@ -106,7 +106,7 @@ export class RequestsService {
         ),
       );
       const approverTokens = approvers
-        .map((a) => a.fcmToken)
+        .map((a) => a.expoPushToken)
         .filter((t): t is string => !!t);
       await this.notifications.sendToMultiple(
         approverTokens,
@@ -133,11 +133,16 @@ export class RequestsService {
       const subject = `Request ${verb}`;
       const body = `Your ${request.kind} request — "${request.title}" has been ${verb}.`;
       if (creator.email) await this.mail.send(creator.email, subject, body);
-      if (creator.fcmToken)
-        await this.notifications.sendToDevice(creator.fcmToken, subject, body, {
-          type: 'request',
-          requestId: request.id,
-        });
+      if (creator.expoPushToken)
+        await this.notifications.sendToDevice(
+          creator.expoPushToken,
+          subject,
+          body,
+          {
+            type: 'request',
+            requestId: request.id,
+          },
+        );
     } catch (err: any) {
       this.logger.error(
         `Failed to send request-decided email: ${err?.message}`,

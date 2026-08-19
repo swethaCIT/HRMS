@@ -33,9 +33,20 @@ jobs:
         working-directory: apps/mobile
         run: npx tsc --noEmit
 
+      - name: Lint
+        working-directory: apps/mobile
+        run: npx eslint .
+
       - name: Run tests
         working-directory: apps/mobile
         run: npm test -- --passWithNoTests
+
+      # Bundles the app exactly as a release would, without Java or the Android
+      # SDK. Catches a broken import or a missing asset on every PR, which the
+      # main-only APK job below would not report until after merge.
+      - name: Verify the bundle builds
+        working-directory: apps/mobile
+        run: npx expo export --platform all --output-dir "$RUNNER_TEMP/expo-export"
 
   android-build:
     name: Android Build
@@ -61,6 +72,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # android/ is NOT in the repo — it is generated from app.json (Expo
+      # Continuous Native Generation). Without this step Gradle has no project
+      # to build and the job fails on a fresh checkout.
+      - name: Generate the native Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
 
       - name: Build Android Release APK
         working-directory: apps/mobile/android

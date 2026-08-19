@@ -6,7 +6,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch, clearUserData } from '../../store';
 import { logout } from '../../store/slices/authSlice';
 import { T, initialsOf } from '../../data/managerData';
-import Icon, { IconName } from '../../components/Icon';
+import Icon from '../../components/Icon';
 
 const ROLE_LABEL: Record<string, string> = {
   admin: 'Administrator', hr: 'HR Manager', manager: 'Team Manager', employee: 'Employee',

@@ -17,7 +17,6 @@ import { TicketsModule } from './tickets/tickets.module';
 import { AssetsModule } from './assets/assets.module';
 import { RequestsModule } from './requests/requests.module';
 import { MailModule } from './mail/mail.module';
-import { OnboardingModule } from './onboarding/onboarding.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { HolidaysModule } from './holidays/holidays.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
@@ -72,7 +71,6 @@ import { buildCacheOptions } from './config/redis.config';
     AssetsModule,
     RequestsModule,
     MailModule,
-    OnboardingModule,
     AnalyticsModule,
     HolidaysModule,
     AnnouncementsModule,

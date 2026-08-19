@@ -52,7 +52,6 @@ import { WorkLog } from './projects/entities/work-log.entity';
 import { ProjectActivity } from './projects/entities/project-activity.entity';
 import { Document } from './documents/entities/document.entity';
 import { Regularization } from './regularizations/entities/regularization.entity';
-import { OnboardingInvite } from './onboarding/entities/onboarding-invite.entity';
 import { CalendarEvent } from './team-calendar/entities/calendar-event.entity';
 import { EventParticipant } from './team-calendar/entities/event-participant.entity';
 
@@ -184,9 +183,9 @@ async function main() {
   const url = process.env.DATABASE_URL;
   // EVERY entity must be listed: this DataSource runs with `synchronize: true`
   // and is in practice the only thing that creates the schema, so anything
-  // omitted here simply never gets a table. `documents`, `regularizations` and
-  // `onboarding_invites` were missing, which silently broke those three modules
-  // on any database not built by the dev server's own auto-sync.
+  // omitted here simply never gets a table. `documents` and `regularizations`
+  // were missing, which silently broke those modules on any database not built
+  // by the dev server's own auto-sync.
   const entities = [
     User,
     Employee,
@@ -201,7 +200,6 @@ async function main() {
     Announcement,
     Document,
     Regularization,
-    OnboardingInvite,
     Project,
     ProjectTeam,
     ProjectTeamMember,

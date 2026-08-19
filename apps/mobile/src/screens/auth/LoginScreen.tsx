@@ -61,11 +61,6 @@ export default function LoginScreen({ navigation }: any) {
           <Text style={styles.link}>Forgot password?</Text>
         </TouchableOpacity>
 
-        <View style={styles.divider} />
-
-        <TouchableOpacity style={styles.secondaryBtn} onPress={() => navigation?.navigate('OnboardingRegister')}>
-          <Text style={styles.secondaryTx}>Have an invite? Register</Text>
-        </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
   );

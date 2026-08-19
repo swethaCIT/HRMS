@@ -4,6 +4,7 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { errorMessage } from '../common/utils/errors';
 
 /**
  * Liveness/readiness probe. Not rate-limited (probes hit it constantly).
@@ -42,15 +43,18 @@ export class HealthController {
 
       // to_regclass resolves a table name against the active search_path and
       // returns NULL rather than throwing when it does not exist.
-      const rows = await this.dataSource.query('SELECT to_regclass($1) AS t', [
-        HealthController.REQUIRED_TABLE,
-      ]);
+      // `query` is typed `Promise<any>` by TypeORM; name the row shape so the
+      // null-vs-name check below is verified rather than assumed.
+      const rows = await this.dataSource.query<{ t: string | null }[]>(
+        'SELECT to_regclass($1) AS t',
+        [HealthController.REQUIRED_TABLE],
+      );
       schema = !!rows?.[0]?.t;
       if (!schema)
         detail =
           'Database reachable but schema is missing — run migrations (npm run migration:run).';
-    } catch (err: any) {
-      detail = err?.message;
+    } catch (err: unknown) {
+      detail = errorMessage(err);
     }
 
     const ready = db && schema;

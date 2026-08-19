@@ -54,7 +54,7 @@ navigation, dashboards and permissions, chosen automatically from the signed-in 
 | Auth | JWT + Passport, bcrypt password hashing |
 | File storage | Supabase Storage |
 | Email | Nodemailer (SMTP/Gmail); logs to console when unconfigured |
-| Push | Firebase Cloud Messaging (optional — disabled when credentials are absent) |
+| Push | Expo push (`expo-notifications`); needs a dev/production build, not Expo Go |
 | Scheduling | `@nestjs/schedule` (calendar reminders, notification retries) |
 | API docs | Swagger / OpenAPI at `/api/docs` |
 | Hardening | Helmet, CORS allow-list, per-route rate limiting, global validation |
@@ -373,7 +373,7 @@ See `.env.example`. The ones that matter:
 | `CORS_ORIGINS` | Comma-separated allow-list; all origins allowed when unset (dev only) |
 | `REDIS_URL` / `CACHE_DRIVER=redis` | Opt into shared Redis cache. Required if running more than one replica |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | Email. Unset ⇒ emails are logged, not sent |
-| `FIREBASE_*` | Push notifications. Unset ⇒ push is disabled |
+| `EXPO_ACCESS_TOKEN` | Optional. Only enables Expo's enhanced push security — push works without it |
 | `SUPABASE_*` | File storage |
 | `EXPOSE_DEV_OTP` | Local only — returns one-time codes in the HTTP response. Never set in production |
 

@@ -47,7 +47,14 @@ export class Notification {
   @Column()
   title: string;
 
-  @Column()
+  /**
+   * `text`, not the default varchar(255). Bodies are no longer one-liners: an
+   * onboarding submission summary and a multi-field forward both run to well
+   * over 255 characters, and Postgres rejects the insert outright rather than
+   * truncating — so the notification that mattered most was the one that failed
+   * to save.
+   */
+  @Column({ type: 'text' })
   body: string;
 
   @Column({

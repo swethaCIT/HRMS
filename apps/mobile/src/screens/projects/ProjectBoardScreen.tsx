@@ -7,7 +7,7 @@ import { useLivePolling } from '../../utils/useLivePolling';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Avatar, BoardHeader, OfflineNote, PriorityChip, TypeBadge } from './components';
 import {
-  BOARD_COLUMNS, fmtHours, isOverdue, nextStates, refOf, STATE_META, T, TYPE_META, WorkItem, WorkItemState,
+  BOARD_COLUMNS, fmtHours, isOverdue, nextStates, refOf, STATE_META, T, TYPE_META, WorkItem,
 } from './boardTheme';
 
 const { width } = Dimensions.get('window');
