@@ -307,6 +307,12 @@ export const CASES = {
     { op: 'POST /onboard-notify/{id}/forward', as: 'employee', params: { id: '{onboardId}' }, body: (c) => ({ forwards: [{ department: 'payroll', recipientUserId: c.userId, fieldsShared: ['name'] }] }), expect: 403 },
     { op: 'PATCH /onboard-notify/{id}/complete', as: 'employee', params: { id: '{onboardId}' }, expect: 403 },
     { op: 'PATCH /onboard-notify/{id}/complete', as: 'hr', params: { id: '{onboardId}' }, expect: 400, note: 'cannot complete an unforwarded record' },
+    // The submission sheet must not exist before the candidate has submitted:
+    // a 200 here would mean HR can pull a PDF of an empty form and mistake it
+    // for a real submission. It is also HR-only — the sheet carries the
+    // candidate's bank account and home address.
+    { op: 'GET /onboard-notify/{id}/submission-pdf', as: 'hr', params: { id: '{onboardId}' }, expect: 404, note: 'no sheet before submission' },
+    { op: 'GET /onboard-notify/{id}/submission-pdf', as: 'employee', params: { id: '{onboardId}' }, expect: 403 },
   ],
 
   holidays_announcements: [

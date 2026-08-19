@@ -15,7 +15,7 @@ export class OnboardSubmissionPdf1786960000000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TABLE "onboarding_form_responses" ADD "submissionPdfPath" character varying`,
+      `ALTER TABLE "onboarding_form_responses" ADD COLUMN IF NOT EXISTS "submissionPdfPath" character varying`,
     );
 
     // Widen notifications.body from the default varchar(255) to text. The
