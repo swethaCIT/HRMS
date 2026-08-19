@@ -49,6 +49,7 @@ export function renderOnboardingFormPage(
   button.primary { background: #1c4ed8; color: #fff; width: 100%; }
   button.primary:disabled { background: #9fb2e8; cursor: not-allowed; }
   button.secondary { background: #eef0f3; color: #1f2430; font-size: 13px; padding: 7px 12px; font-weight: 500; }
+  .hint { margin: 0 0 10px; font-size: 13px; color: #5b6270; }
   .docs-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
   .doc-row { display: flex; align-items: center; justify-content: space-between; background: #f7f8fa; border-radius: 7px; padding: 8px 10px; font-size: 13px; }
   .doc-row .cat { color: #5b6472; text-transform: capitalize; }
@@ -131,6 +132,16 @@ export function renderOnboardingFormPage(
     return card;
   }
 
+  /** Widens a server field spec into the attrs field() wants. Types are inferred from the key because the spec carries labels, not widget hints. */
+  function fieldDefOf(sectionKey, f) {
+    var def = { key: f.key, label: f.label + (f.required ? ' *' : ''), required: f.required };
+    if (/address/i.test(f.key)) def.tag = 'textarea';
+    else if (/dateOfBirth|Date$/.test(f.key)) def.type = 'date';
+    else if (/phone|mobile/i.test(f.key)) def.type = 'tel';
+    else if (/pincode|yearOfPassing/i.test(f.key)) def.type = 'text';
+    return def;
+  }
+
   function collect(refs) {
     var out = {};
     Object.keys(refs).forEach(function (k) { out[k] = refs[k].value; });
@@ -160,63 +171,24 @@ export function renderOnboardingFormPage(
     formArea.classList.remove('hidden');
     var refs = { personalDetails: {}, contactInfo: {}, emergencyContact: {}, education: {}, bankDetails: {}, employmentHistory: {} };
 
-    formArea.appendChild(section('Personal Details', [
-      { key: 'dateOfBirth', label: 'Date of Birth (YYYY-MM-DD)' },
-      { key: 'gender', label: 'Gender' },
-      { key: 'maritalStatus', label: 'Marital Status' },
-    ], response.personalDetails, refs.personalDetails));
-
-    formArea.appendChild(section('Contact Information', [
-      { key: 'personalEmail', label: 'Personal Email', type: 'email' },
-      { key: 'mobile', label: 'Mobile' },
-      { key: 'currentAddress', label: 'Current Address', tag: 'textarea' },
-      { key: 'permanentAddress', label: 'Permanent Address', tag: 'textarea' },
-    ], Object.assign({ personalEmail: record.email, mobile: '' }, response.contactInfo), refs.contactInfo));
-
-    formArea.appendChild(section('Emergency Contact', [
-      { key: 'name', label: 'Name' },
-      { key: 'phone', label: 'Phone' },
-      { key: 'relation', label: 'Relation' },
-    ], response.emergencyContact, refs.emergencyContact));
-
-    formArea.appendChild(section('Education', [
-      { key: 'tenthInstitution', label: '10th — Institution' },
-      { key: 'tenthYearPercent', label: '10th — Year / %' },
-      { key: 'twelfthInstitution', label: '12th — Institution' },
-      { key: 'twelfthYearPercent', label: '12th — Year / %' },
-      { key: 'ugInstitution', label: 'UG — Institution' },
-      { key: 'ugYearPercent', label: 'UG — Year / CGPA' },
-      { key: 'pgInstitution', label: 'PG — Institution (if any)' },
-      { key: 'pgYearPercent', label: 'PG — Year / CGPA' },
-    ], response.education, refs.education));
-
-    formArea.appendChild(section('Bank / Payroll Details', [
-      { key: 'accountHolderName', label: 'Account Holder Name' },
-      { key: 'bankName', label: 'Bank Name' },
-      { key: 'accountNumber', label: 'Account Number' },
-      { key: 'ifsc', label: 'IFSC Code' },
-    ], response.bankDetails, refs.bankDetails));
-
-    if (record.employeeType === 'experienced') {
-      formArea.appendChild(section('Employment History', [
-        { key: 'previousCompany', label: 'Previous Company' },
-        { key: 'previousDesignation', label: 'Previous Designation' },
-        { key: 'totalExperience', label: 'Total Experience' },
-        { key: 'relevantExperience', label: 'Relevant Experience' },
-        { key: 'previousEmployeeId', label: 'Previous Employee ID' },
-        { key: 'previousJoiningDate', label: 'Previous Joining Date' },
-        { key: 'previousRelievingDate', label: 'Previous Relieving Date' },
-        { key: 'previousCTC', label: 'Previous CTC' },
-        { key: 'currentCTC', label: 'Current CTC' },
-        { key: 'noticePeriod', label: 'Notice Period' },
-        { key: 'previousManagerName', label: "Previous Manager's Name" },
-        { key: 'previousManagerContact', label: "Previous Manager's Contact" },
-      ], response.employmentHistory, refs.employmentHistory));
-    }
+    // Sections come from the server's requirements payload, never from a list
+    // kept here. The submit endpoint validates against that same spec, so a
+    // local copy that drifted would refuse the candidate for a field this page
+    // never rendered — which is exactly what the old hardcoded 10th/12th/UG
+    // education section would now do.
+    (data.requirements && data.requirements.sections || []).forEach(function (spec) {
+      refs[spec.key] = refs[spec.key] || {};
+      var defs = spec.fields.map(function (f) { return fieldDefOf(spec.key, f); });
+      formArea.appendChild(section(spec.label, defs, response[spec.key], refs[spec.key]));
+    });
 
     // Documents
     var docCard = el('div', { class: 'card' });
     docCard.appendChild(el('h2', { text: 'Documents' }));
+    var required = (data.requirements && data.requirements.documents) || [];
+    if (required.length) {
+      docCard.appendChild(el('p', { class: 'hint', text: 'Required: ' + required.map(function (d) { return d.label; }).join(', ') }));
+    }
     var list = el('div', { class: 'docs-list', id: 'docsList' });
     (response.documents || []).forEach(function (d) { list.appendChild(docRow(d)); });
     docCard.appendChild(list);
@@ -266,7 +238,18 @@ export function renderOnboardingFormPage(
     })
       .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
       .then(function (r) {
-        if (!r.ok) throw new Error((r.body && r.body.message) || 'Submit failed');
+        if (!r.ok) {
+          // A 400 from the completeness gate carries a problems array — one
+          // line per outstanding field or document. Showing only the message
+          // would tell the candidate the form is incomplete without saying what
+          // is missing.
+          var problems = (r.body && r.body.problems) || [];
+          throw new Error(
+            problems.length
+              ? ((r.body.message || 'Please complete the form.') + ' ' + problems.join('; '))
+              : ((r.body && r.body.message) || 'Submit failed'),
+          );
+        }
         showMessage('Thank you — your onboarding information has been submitted to HR for review.', 'success');
         renderForm(r.body);
       })

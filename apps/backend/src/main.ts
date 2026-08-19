@@ -47,6 +47,24 @@ async function bootstrap() {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+
+  // The candidate portal is a separate deployment that calls this API from the
+  // browser, so its origin is folded in automatically. Leaving it to be listed
+  // by hand in CORS_ORIGINS is how you get a portal that signs candidates in
+  // fine from a curl test and fails for every real one: the login POST is
+  // blocked by the browser, not the server, so the API logs look clean.
+  const portalUrl = process.env.CANDIDATE_PORTAL_URL?.trim();
+  if (origins.length && portalUrl) {
+    try {
+      const portalOrigin = new URL(portalUrl).origin;
+      if (!origins.includes(portalOrigin)) origins.push(portalOrigin);
+    } catch {
+      new Logger('Bootstrap').warn(
+        `CANDIDATE_PORTAL_URL is not a valid URL ("${portalUrl}") — not added to CORS origins`,
+      );
+    }
+  }
+
   app.enableCors({
     origin: origins.length ? origins : true,
     credentials: true,

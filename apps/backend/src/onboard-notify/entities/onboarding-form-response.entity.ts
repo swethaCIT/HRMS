@@ -56,6 +56,18 @@ export class OnboardingFormResponse {
   @Column({ type: 'timestamp', nullable: true })
   submittedAt: Date | null;
 
+  /**
+   * Storage path of the generated submission PDF — a path, never a public URL,
+   * for the same reason Document.storagePath is (see storage.service.ts): this
+   * sheet carries the candidate's bank account and address, so it is only ever
+   * handed out as a short-lived signed URL to a logged-in HR user.
+   *
+   * Regenerated on every submit, so a change-request round-trip replaces the
+   * sheet rather than leaving HR looking at the superseded version.
+   */
+  @Column({ nullable: true })
+  submissionPdfPath: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

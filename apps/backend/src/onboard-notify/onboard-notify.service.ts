@@ -14,6 +14,8 @@ import {
   OnboardStatus,
 } from './entities/onboarding-record.entity';
 import { OnboardingFormResponse } from './entities/onboarding-form-response.entity';
+import { buildSubmissionSummary } from './onboarding-submission.summary';
+import { buildSubmissionPdf } from './onboarding-pdf';
 import {
   OnboardingReview,
   OnboardReviewDecision,
@@ -41,6 +43,7 @@ import {
   NotificationStatus,
 } from '../notifications/entities/notification.entity';
 import { MailService } from '../mail/mail.service';
+import { StorageService } from '../storage/storage.service';
 import { UsersService } from '../users/users.service';
 import { EmployeesService } from '../employees/employees.service';
 import { AuditService, AuditActor } from '../audit/audit.service';
@@ -82,6 +85,7 @@ export class OnboardNotifyService {
     private readonly templates: NotificationTemplatesService,
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
+    private readonly storage: StorageService,
     private readonly users: UsersService,
     private readonly employees: EmployeesService,
     private readonly audit: AuditService,
@@ -126,10 +130,22 @@ export class OnboardNotifyService {
    * after a successful sign-in.
    */
   private portalLink(): string {
-    // Must match OnboardPortalController's `onboard-portal` prefix. It is NOT
-    // under `onboard-notify`: the HR controller owns that prefix and declares
-    // `@Get(':id')` on it, which would shadow a `/onboard-notify/portal` route.
-    return `${this.baseUrl()}/api/v1/onboard-portal`;
+    // The deployed candidate portal is a separate single-page app (Vercel), not
+    // a page this API renders — so the link in the email must point there, and
+    // the portal calls back into `/api/v1/onboard-portal/login` and the
+    // `/api/v1/onboard-notify/public/:token/*` endpoints with the credentials
+    // from this same email.
+    //
+    // CANDIDATE_PORTAL_URL overrides it for a preview deployment or local
+    // portal dev. Falling back to the server-rendered page keeps the flow
+    // working with no configuration at all: it must match
+    // OnboardPortalController's `onboard-portal` prefix, which is deliberately
+    // NOT under `onboard-notify` — the HR controller owns that prefix and
+    // declares `@Get(':id')` on it, which would shadow the route.
+    const portal = this.config.get<string>('CANDIDATE_PORTAL_URL');
+    return portal
+      ? `${portal.replace(/\/+$/, '')}/login`
+      : `${this.baseUrl()}/api/v1/onboard-portal`;
   }
 
   private inviteTemplateKey(type: OnboardEmployeeType): string {
@@ -444,15 +460,7 @@ export class OnboardNotifyService {
     const response = await this.responseRepo.findOne({
       where: { onboardingId: id },
     });
-    let reportingManagerName: string | undefined;
-    if (record.reportingManagerId) {
-      const mgr = await this.employees
-        .findOne(record.reportingManagerId)
-        .catch(() => null);
-      reportingManagerName = mgr
-        ? `${mgr.firstName} ${mgr.lastName}`
-        : undefined;
-    }
+    const reportingManagerName = await this.reportingManagerName(record);
 
     for (const row of savedForwards) {
       const fieldText = renderFieldsForNotification(row.fieldsShared, {
@@ -481,6 +489,60 @@ export class OnboardNotifyService {
     }
 
     return this.findOne(id);
+  }
+
+  /** Resolves the reporting manager's display name, or null when unset/deleted. Used by both the forward bodies and the PDF sheet. */
+  private async reportingManagerName(
+    record: OnboardingRecord,
+  ): Promise<string | null> {
+    if (!record.reportingManagerId) return null;
+    const manager = await this.employees
+      .findOne(record.reportingManagerId)
+      .catch(() => null);
+    return manager ? `${manager.firstName} ${manager.lastName}` : null;
+  }
+
+  /**
+   * A short-lived signed URL for the candidate's submission sheet.
+   *
+   * Regenerates and stores the PDF when the row has none — submissions that
+   * predate the column were deliberately not backfilled by the migration, and
+   * a sheet is also absent when Supabase Storage was unreachable at submit
+   * time. Either way HR gets a document instead of a dead button.
+   */
+  async submissionPdf(id: string) {
+    const record = await this.loadRecord(id);
+    const response = await this.responseRepo.findOne({
+      where: { onboardingId: id },
+    });
+    if (!response?.submittedAt) {
+      throw new NotFoundException(
+        'This candidate has not submitted their onboarding form yet.',
+      );
+    }
+
+    let path = response.submissionPdfPath;
+    if (!path) {
+      const summary = buildSubmissionSummary(record, response, {
+        reportingManagerName: await this.reportingManagerName(record),
+      });
+      path = await this.storage.uploadFile(
+        `onboarding/${record.id}/submission-${record.onboardingRef}.pdf`,
+        buildSubmissionPdf(summary, { company: this.companyName() }),
+        'application/pdf',
+      );
+      await this.responseRepo.update(response.id, { submissionPdfPath: path });
+    }
+
+    // Ten minutes: long enough to open and save, short enough that a URL
+    // forwarded out of an inbox stops working. Same reasoning as the signed
+    // URLs employee documents are served with.
+    const expiresIn = 600;
+    return {
+      url: await this.storage.getSignedUrl(path, expiresIn),
+      expiresIn,
+      filename: `onboarding-${record.onboardingRef}.pdf`,
+    };
   }
 
   async complete(id: string, actor: AuditActor) {

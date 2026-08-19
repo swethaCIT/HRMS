@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Post,
   Res,
   UseGuards,
@@ -51,6 +53,22 @@ export class OnboardNotifyPublicController {
   @UseGuards(OnboardingTokenGuard)
   getData(@CurrentOnboardingRecord() record: OnboardingRecord) {
     return this.service.getData(record);
+  }
+
+  /**
+   * Dry run of the submit gate — same verdict, nothing written. Lets the portal
+   * show the candidate exactly what is still outstanding without filing an
+   * incomplete submission to find out.
+   */
+  @Post(':token/validate')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @UseGuards(OnboardingTokenGuard)
+  validate(
+    @CurrentOnboardingRecord() record: OnboardingRecord,
+    @Body() dto: PublicSubmitFormDto,
+  ) {
+    return this.service.validate(record, dto);
   }
 
   @Post(':token/submit')

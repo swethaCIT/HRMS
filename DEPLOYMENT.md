@@ -64,9 +64,10 @@ Optional — each degrades cleanly if absent:
 |---|---|
 | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | Document uploads disabled (503 on upload only) |
 | `SMTP_HOST/PORT/USER/PASS` | Emails logged, not sent |
-| `FIREBASE_*` | Push notifications disabled |
+| `EXPO_ACCESS_TOKEN` | Push still works — the token only enables Expo's enhanced security |
 | `REDIS_URL` | In-memory cache — fine for **one** instance (see scaling below) |
 | `CORS_ORIGINS` | ⚠️ **all origins allowed** — set this before going live |
+| `CANDIDATE_PORTAL_URL` | Welcome emails link to the built-in onboarding page instead of the deployed portal |
 
 **Never set `EXPOSE_DEV_OTP` in production** — it returns password-reset codes in the HTTP
 response.
@@ -133,16 +134,23 @@ config needs to change except `plan:`, and you can then move migrations back to
 1. **Rotate the credentials.** The database password and Supabase secret key used in
    development were shared in a chat transcript. Generate new ones and set them only in
    Render's dashboard.
-2. **Set `CORS_ORIGINS`.** Unset means every origin is allowed.
-3. **Generate a fresh `JWT_SECRET`.** Don't reuse the dev value — anyone holding it can forge
+2. **Set `CORS_ORIGINS`.** Unset means every origin is allowed. The
+   `CANDIDATE_PORTAL_URL` origin is appended automatically, so the candidate
+   portal does not need listing here as well.
+3. **Set `CANDIDATE_PORTAL_URL`** to the deployed candidate portal
+   (`https://hrms-candidate-portal.vercel.app`), and set the portal's own API base
+   to `https://<your-service>.onrender.com/api/v1`. See [CANDIDATE_PORTAL.md](CANDIDATE_PORTAL.md)
+   for the full contract. Left unset, invite emails link to the built-in
+   server-rendered form instead, which also works.
+4. **Generate a fresh `JWT_SECRET`.** Don't reuse the dev value — anyone holding it can forge
    a token for any account.
-4. **Point the mobile app at the deployed URL:** set `PRODUCTION_API_BASE_URL` in
+5. **Point the mobile app at the deployed URL:** set `PRODUCTION_API_BASE_URL` in
    `apps/mobile/src/config/env.ts` to `https://<your-service>.onrender.com/api/v1`, then
    rebuild. Release builds fail loudly while it is empty — by design.
-5. **Seed, if this is a fresh database:**
+6. **Seed, if this is a fresh database:**
    `npm run seed --workspace=apps/backend` (uses `DIRECT_URL`).
    Skip this on a real production database — it inserts demo logins.
-6. **Verify the deployment:**
+7. **Verify the deployment:**
    ```bash
    curl https://<your-service>.onrender.com/api/v1/health     # expect {"status":"ok","schema":true}
    node tools/api-test/run.mjs --url https://<your-service>.onrender.com/api/v1

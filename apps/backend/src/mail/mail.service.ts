@@ -8,6 +8,17 @@ import * as nodemailer from 'nodemailer';
  * - Otherwise runs in DEV mode: logs the message to the console (nothing is lost),
  *   so the flows are fully testable without a mail provider. Add credentials to go live.
  */
+/**
+ * A file to attach to an outbound email. Buffer-only on purpose — no `path` or
+ * `href` variant — so a caller cannot make the mail transport read from the
+ * local filesystem or fetch a remote URL on its behalf.
+ */
+export interface MailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -57,8 +68,14 @@ export class MailService {
     to: string,
     subject: string,
     body: string,
+    attachments?: MailAttachment[],
   ): Promise<{ delivered: boolean }> {
     if (!this.transporter) {
+      if (attachments?.length) {
+        this.logger.warn(
+          `DEV EMAIL attachments: ${attachments.map((a) => a.filename).join(', ')}`,
+        );
+      }
       this.logger.warn(
         `\n────── DEV EMAIL ──────\nTo: ${to}\nSubject: ${subject}\n${body}\n───────────────────────`,
       );
@@ -70,6 +87,10 @@ export class MailService {
         to,
         subject,
         text: body,
+        // Spread rather than always passed: nodemailer turns a present-but-empty
+        // `attachments` array into a multipart message, which would restructure
+        // every existing plain-text email in the app for no reason.
+        ...(attachments?.length ? { attachments } : {}),
       });
       return { delivered: true };
     } catch (e: any) {

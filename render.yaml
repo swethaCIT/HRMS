@@ -80,5 +80,11 @@ services:
       - key: CORS_ORIGINS
         sync: false
 
+      # The deployed candidate portal. Its origin is added to the CORS allowlist
+      # automatically, and welcome emails link to <this>/login. Left unset, the
+      # built-in server-rendered onboarding page is used instead.
+      - key: CANDIDATE_PORTAL_URL
+        sync: false
+
       # EXPOSE_DEV_OTP is deliberately absent: in production it would return
       # password-reset codes in the HTTP response.
