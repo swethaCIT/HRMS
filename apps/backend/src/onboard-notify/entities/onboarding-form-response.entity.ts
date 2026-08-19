@@ -65,7 +65,12 @@ export class OnboardingFormResponse {
    * Regenerated on every submit, so a change-request round-trip replaces the
    * sheet rather than leaving HR looking at the superseded version.
    */
-  @Column({ nullable: true })
+  // `type` is explicit because the property is `string | null`: TypeORM infers
+  // the column type from emitted reflection metadata, and a union type reflects
+  // as `Object`, which it cannot map — the DataSource then throws
+  // DataTypeNotSupportedError at startup. tsc and the unit tests pass either
+  // way, so this only surfaces on a real database connection.
+  @Column({ type: 'varchar', nullable: true })
   submissionPdfPath: string | null;
 
   @CreateDateColumn()

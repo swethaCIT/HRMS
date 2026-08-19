@@ -195,6 +195,42 @@ export class OnboardNotifyService {
     return `OBN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomBytes(3).toString('hex').toUpperCase()}`;
   }
 
+  /**
+   * The shape an onboarding record leaves this service in.
+   *
+   * An explicit whitelist, not `{ ...record }`. `passwordHash` carries
+   * `select: false`, which keeps it out of `find()` results — but the object
+   * returned by `save()` is not a find result, so spreading it put a
+   * `passwordHash` key straight into the HTTP response. It is `null` today only
+   * because OnboardingCredentialsService issues the password with `update()`
+   * rather than mutating this instance; changing that one call to `save()` would
+   * publish the bcrypt hash to any HR client, with nothing in the type system
+   * objecting. The API harness flags the key's mere presence for that reason.
+   *
+   * The portal lockout counters are dropped too — they are internal
+   * brute-force state, not information a caller needs.
+   */
+  private present(record: OnboardingRecord) {
+    return {
+      id: record.id,
+      onboardingRef: record.onboardingRef,
+      tempName: record.tempName,
+      firstName: record.firstName,
+      lastName: record.lastName,
+      mobile: record.mobile,
+      email: record.email,
+      employeeType: record.employeeType,
+      expectedJoiningDate: record.expectedJoiningDate,
+      department: record.department,
+      designation: record.designation,
+      reportingManagerId: record.reportingManagerId,
+      status: record.status,
+      createdById: record.createdById,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+    };
+  }
+
   async create(dto: CreateOnboardingRecordDto, actor: AuditActor) {
     const firstName = dto.firstName.trim();
     const lastName = dto.lastName.trim();
@@ -253,7 +289,7 @@ export class OnboardNotifyService {
     // record merely existing. It is false in dev too, where MailService only
     // logs; `inviteError` is what distinguishes "not configured" from "broken".
     return {
-      ...record!,
+      ...this.present(record!),
       inviteDelivered: invite.delivered,
       inviteError: invite.error,
     };
@@ -318,7 +354,7 @@ export class OnboardNotifyService {
         (invite.error ? ` — FAILED: ${invite.error}` : ''),
     });
     return {
-      ...record,
+      ...this.present(record),
       inviteDelivered: invite.delivered,
       inviteError: invite.error,
     };

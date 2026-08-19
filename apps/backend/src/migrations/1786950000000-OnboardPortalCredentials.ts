@@ -20,24 +20,61 @@ export class OnboardPortalCredentials1786950000000 implements MigrationInterface
   name = 'OnboardPortalCredentials1786950000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Every ADD is IF NOT EXISTS, and the two DROP NOT NULLs below exist, because
+    // this migration has to run against two different starting schemas.
+    //
+    // A never-committed migration named OnboardNotifyLoginAuth1786946952215 was
+    // applied to the shared database. It implemented the same feature a different
+    // way: a separate `loginId` column plus `mustChangePassword`/`lastLoginAt`,
+    // with `loginId` and `passwordHash` both NOT NULL. Its source exists on no
+    // branch, so it cannot be reverted — only reconciled forward.
+    //
+    // Left alone, that schema breaks the committed design outright: HR could not
+    // create an onboarding record at all, because `loginId` is NOT NULL with no
+    // default and nothing in this codebase writes it, and `passwordHash` is NOT
+    // NULL while OnboardingCredentialsService deliberately issues the password
+    // AFTER the row is saved. Both inserts would fail with a not-null violation.
     await queryRunner.query(
-      `ALTER TABLE "onboarding_records" ADD "firstName" character varying`,
+      `ALTER TABLE "onboarding_records" ADD COLUMN IF NOT EXISTS "firstName" character varying`,
     );
     await queryRunner.query(
-      `ALTER TABLE "onboarding_records" ADD "lastName" character varying`,
+      `ALTER TABLE "onboarding_records" ADD COLUMN IF NOT EXISTS "lastName" character varying`,
     );
     await queryRunner.query(
-      `ALTER TABLE "onboarding_records" ADD "passwordHash" character varying`,
+      `ALTER TABLE "onboarding_records" ADD COLUMN IF NOT EXISTS "passwordHash" character varying`,
     );
     await queryRunner.query(
-      `ALTER TABLE "onboarding_records" ADD "credentialsIssuedAt" TIMESTAMP`,
+      `ALTER TABLE "onboarding_records" ADD COLUMN IF NOT EXISTS "credentialsIssuedAt" TIMESTAMP`,
     );
     await queryRunner.query(
-      `ALTER TABLE "onboarding_records" ADD "portalFailedAttempts" integer NOT NULL DEFAULT 0`,
+      `ALTER TABLE "onboarding_records" ADD COLUMN IF NOT EXISTS "portalFailedAttempts" integer NOT NULL DEFAULT 0`,
     );
     await queryRunner.query(
-      `ALTER TABLE "onboarding_records" ADD "portalLockedUntil" TIMESTAMP`,
+      `ALTER TABLE "onboarding_records" ADD COLUMN IF NOT EXISTS "portalLockedUntil" TIMESTAMP`,
     );
+
+    // The password is issued after the insert, so this column can never be NOT
+    // NULL. No-op on a database that never saw the ghost migration.
+    await queryRunner.query(
+      `ALTER TABLE "onboarding_records" ALTER COLUMN "passwordHash" DROP NOT NULL`,
+    );
+
+    // `loginId` is a vestige of the abandoned design: the committed one uses
+    // `onboardingRef` as the login id (already UNIQUE and safe to display), so
+    // nothing writes `loginId`. It is relaxed rather than dropped — the rows that
+    // have it are real candidates, and a DROP COLUMN cannot be undone. Existing
+    // values already equal `onboardingRef`, so keeping them costs nothing.
+    await queryRunner.query(`
+            DO $$
+            BEGIN
+              IF EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'onboarding_records' AND column_name = 'loginId'
+              ) THEN
+                ALTER TABLE "onboarding_records" ALTER COLUMN "loginId" DROP NOT NULL;
+              END IF;
+            END $$
+        `);
 
     // Backfill existing rows: split tempName on the FIRST space, so
     // "Priya Raghavan Iyer" becomes first="Priya", last="Raghavan Iyer"
@@ -47,6 +84,7 @@ export class OnboardPortalCredentials1786950000000 implements MigrationInterface
             SET "firstName" = split_part("tempName", ' ', 1),
                 "lastName"  = NULLIF(substr("tempName", strpos("tempName", ' ') + 1), "tempName")
             WHERE "firstName" IS NULL
+              AND "tempName" IS NOT NULL
         `);
 
     // Rewrite the two invite templates: they now carry the company blurb and
