@@ -92,36 +92,27 @@ Write-Host "    device ready" -ForegroundColor Green
 & adb reverse tcp:8081 tcp:8081 | Out-Null
 & adb reverse tcp:3000 tcp:3000 | Out-Null
 
-# --- 4. Metro ---
-Write-Host "==> Metro" -ForegroundColor Cyan
+# --- 4. Build, install, launch, and start Metro (Expo) ---
+#     `expo run:android` does all of it: generates the native android/ project
+#     from app.json (it is NOT checked in - see apps/mobile/.gitignore), builds
+#     with Gradle, installs, launches, and starts the dev server. The old
+#     `react-native start` + `gradlew app:installDebug` pair is gone with the
+#     bare workflow.
+Write-Host "==> Build + install (first run takes several minutes)" -ForegroundColor Cyan
+
+# Kill a stale dev server so the new one gets port 8081 instead of silently
+# picking 8082, which the installed app is not looking at.
 Get-CimInstance Win32_Process -Filter "name='node.exe'" |
-  Where-Object { $_.CommandLine -match 'react-native start|cli.js start' } |
+  Where-Object { $_.CommandLine -match 'expo (start|run)|cli.js start' } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
 Set-Location $mobileDir
-Start-Process -FilePath "cmd.exe" -ArgumentList "/c npx react-native start > metro.log 2>&1" -WindowStyle Minimized
-
-$metroOk = $false
-for ($i = 0; $i -lt 30; $i++) {
-  try {
-    if ((Invoke-WebRequest -Uri "http://localhost:8081/status" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { $metroOk = $true; break }
-  } catch {}
-  Start-Sleep -Seconds 2
+& npx expo run:android
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "    Build failed - see the output above." -ForegroundColor Red
+  Write-Host "    If it complains about the android/ folder, run:  npx expo prebuild --clean" -ForegroundColor Yellow
+  exit 1
 }
-if ($metroOk) {
-  Write-Host "    up: http://localhost:8081" -ForegroundColor Green
-} else {
-  Write-Host "    Metro is slow to start - continuing anyway" -ForegroundColor Yellow
-}
-
-# --- 5. Build + install (first run takes a few minutes; later runs are fast) ---
-Write-Host "==> Build + install (first run takes a few minutes)" -ForegroundColor Cyan
-Set-Location (Join-Path $mobileDir "android")
-& .\gradlew.bat app:installDebug
-if ($LASTEXITCODE -ne 0) { Write-Host "    Gradle build failed - see the output above." -ForegroundColor Red; exit 1 }
-
-# --- 6. Launch ---
-Write-Host "==> Launching" -ForegroundColor Cyan
-& adb shell monkey -p com.mobile -c android.intent.category.LAUNCHER 1 | Out-Null
 
 Write-Host ""
 Write-Host "Ready. Logins (password Admin@123): admin@hrms.com / hr@hrms.com / manager@hrms.com / employee@hrms.com" -ForegroundColor Green

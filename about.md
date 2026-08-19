@@ -33,7 +33,7 @@ The app supports **four distinct user experiences from a single codebase** — *
 | **ORM** | TypeORM |
 | **Authentication** | JWT tokens + Passport, bcrypt password hashing |
 | **File storage** | Supabase Storage (configured) |
-| **Push notifications** | Firebase Cloud Messaging (integration-ready) |
+| **Push notifications** | Expo push (`expo-notifications`) |
 | **API docs** | Swagger / OpenAPI (auto-generated) |
 | **Security** | Role-based access control, Helmet security headers, rate limiting, request validation |
 
@@ -223,7 +223,7 @@ Auto-documented via Swagger. Major endpoint groups:
 | **Supabase Postgres** | Live — all data is stored here |
 | **Supabase Storage** | Configured — ready for document/photo upload |
 | **Biometric punch machine / geofenced attendance** | Data model ready (attendance records carry a "source" so machine/GPS punches can be added without rework) |
-| **Firebase push notifications (FCM)** | Integration-ready (turns on with Firebase credentials) |
+| **Push notifications** | Working via Expo push; requires `eas init` and a development build |
 | **Transactional email (onboarding invites, OTP)** | Planned — powers the new-hire onboarding invite & one-time registration (§5.1) |
 | **Azure storage** | Placeholder for future migration |
 
