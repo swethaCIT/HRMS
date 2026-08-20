@@ -42,8 +42,10 @@ import { User, UserRole } from '../users/entities/user.entity';
  * Project boards ("Goals") and the teams inside them.
  *
  * A project holds any number of teams; each team has its own manager, its own
- * roster and its own sprint burndown. Reading is open to every signed-in user;
- * creating and restructuring is a manager/HR/admin action.
+ * roster and its own sprint burndown. Reading is open to every signed-in user.
+ * Only admin creates a project and its teams (assigning the project's HR and
+ * manager as team members); the manager then adds people to the roster and
+ * creates sprints.
  */
 @ApiTags('projects')
 @ApiBearerAuth()
@@ -67,14 +69,18 @@ export class ProjectsController {
   }
 
   @Post()
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   @ApiOperation({
-    summary: 'Create a project (manager/HR/admin)',
+    summary: 'Create a project (admin only)',
     description:
-      'The short key (e.g. ATLAS) is derived from the name when omitted.',
+      'The short key (e.g. ATLAS) is derived from the name when omitted. ' +
+      "The admin assigns the project's HR and manager afterwards via " +
+      "'add team member'.",
   })
   @ApiBody({ type: CreateProjectDto })
-  @ApiForbiddenResponse({ description: 'Employees cannot create projects' })
+  @ApiForbiddenResponse({
+    description: 'Only admin can create a project',
+  })
   async create(@Body() dto: CreateProjectDto, @CurrentUser() user: User) {
     const name = await this.projects.displayName(user);
     return this.projects.create(dto, { id: user?.id, name });
@@ -118,29 +124,35 @@ export class ProjectsController {
   }
 
   @Post('teams/:teamId/members')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
     summary: 'Add an employee to a team',
     description:
-      'The manager picks the access level here — `read`, `contribute` (default) or `manage`.',
+      'The manager picks the access level here — `read`, `contribute` (default) or `manage`. ' +
+      "Admin may add anyone (this is how HR and a project's manager get " +
+      'assigned); a manager may only add plain employees.',
   })
   @ApiParam({ name: 'teamId' })
   @ApiBody({ type: AddTeamMemberDto })
+  @ApiForbiddenResponse({
+    description: 'A manager may only add employees, not HR/manager/admin',
+  })
   async addMember(
     @Param('teamId') teamId: string,
     @Body() dto: AddTeamMemberDto,
     @CurrentUser() user: User,
   ) {
     const name = await this.projects.displayName(user);
-    return this.projects.addMember(teamId, dto, { id: user?.id, name });
+    return this.projects.addMember(teamId, dto, { id: user?.id, name }, user);
   }
 
   @Post('teams/:teamId/members/batch')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @ApiOperation({
     summary: 'Add several employees at once',
     description:
-      'Used by the mobile member picker. Returns what was added and what was skipped (e.g. already on the team) rather than failing the whole batch.',
+      'Used by the mobile member picker. Returns what was added and what was skipped (e.g. already on the team) rather than failing the whole batch. ' +
+      'A manager may only add plain employees.',
   })
   @ApiParam({ name: 'teamId' })
   @ApiBody({ type: AddTeamMembersDto })
@@ -150,10 +162,12 @@ export class ProjectsController {
     @CurrentUser() user: User,
   ) {
     const name = await this.projects.displayName(user);
-    return this.projects.addMembers(teamId, dto.members, {
-      id: user?.id,
-      name,
-    });
+    return this.projects.addMembers(
+      teamId,
+      dto.members,
+      { id: user?.id, name },
+      user,
+    );
   }
 
   @Patch('teams/members/:memberId')
@@ -252,11 +266,11 @@ export class ProjectsController {
   }
 
   @Post(':id/teams')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   @ApiOperation({
-    summary: 'Create a team inside a project',
+    summary: 'Create a team inside a project (admin only)',
     description:
-      'Give it a name and a manager. The named manager is added to the roster automatically with `manage` access.',
+      'Give it a name and a manager. The named manager is added to the roster automatically with `manage` access — this is how the admin assigns the project its manager.',
   })
   @ApiParam({ name: 'id' })
   @ApiBody({ type: CreateTeamDto })
@@ -280,9 +294,9 @@ export class ProjectsController {
   }
 
   @Post(':id/sprints')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.MANAGER)
   @ApiOperation({
-    summary: 'Create a sprint',
+    summary: 'Create a sprint (manager only)',
     description: 'Optionally scoped to one team via `teamId`.',
   })
   @ApiParam({ name: 'id' })

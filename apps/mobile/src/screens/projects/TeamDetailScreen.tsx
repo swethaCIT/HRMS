@@ -116,6 +116,9 @@ export default function TeamDetailScreen({ route, navigation }: any) {
 
   const role = useSelector((s: RootState) => s.auth.user?.role);
   const canManage = !!managementKind(role);
+  // Adding people is admin+manager only now (backend dropped HR); manager
+  // callers are further limited server-side to plain-employee accounts.
+  const canAdd = role === 'admin' || role === 'manager';
 
   if (loading) {
     return (
@@ -232,7 +235,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
         {/* Members */}
         <View style={st.sectionHead}>
           <Text style={st.sectionTitle}>MEMBERS · {team.members?.length ?? 0}</Text>
-          {canManage && (
+          {canAdd && (
             <TouchableOpacity
               onPress={() =>
                 navigation?.navigate('AddTeamMembers', {

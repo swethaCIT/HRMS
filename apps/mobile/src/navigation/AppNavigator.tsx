@@ -189,8 +189,9 @@ const HrRequests = makeTabStack(RequestsScreen);
 const HrPeople   = makeTabStack(PeopleScreen);
 const HrInsights = makeTabStack(HRInsightsScreen);
 
-const AdmHome  = makeTabStack(AdminDashboardScreen);
-const AdmUsers = makeTabStack(UserManagementScreen);
+const AdmHome      = makeTabStack(AdminDashboardScreen);
+const AdmUsers     = makeTabStack(UserManagementScreen);
+const AdmApprovals = makeTabStack(ApprovalsScreen);
 
 const tabBarStyle = {
   backgroundColor: '#FFFFFF',
@@ -256,10 +257,15 @@ function HRTabs() {
 
 /* ── Admin tabs ── */
 function AdminTabs() {
+  // Admin decides leave/regularization requests filed by managers or HR
+  // (an ordinary employee's request is decided by their own manager instead)
+  // — this is the nav entry point for that, mirroring ManagerTabs' Approvals.
+  const pending = useSelector((s: RootState) => s.approvals.items.filter((i) => i.status === 'pending').length);
   return (
-    <Tab.Navigator screenOptions={({ route }) => ({ ...commonScreenOptions, tabBarIcon: ({ focused }) => <TabIcon name={route.name} focused={focused} /> })}>
-      <Tab.Screen name="Home"     component={AdmHome} />
-      <Tab.Screen name="Users"    component={AdmUsers} />
+    <Tab.Navigator screenOptions={({ route }) => ({ ...commonScreenOptions, tabBarIcon: ({ focused }) => <TabIcon name={route.name} focused={focused} badge={route.name === 'Approvals' ? pending : undefined} /> })}>
+      <Tab.Screen name="Home"      component={AdmHome} />
+      <Tab.Screen name="Approvals" component={AdmApprovals} />
+      <Tab.Screen name="Users"     component={AdmUsers} />
       <Tab.Screen name="People"   component={HrPeople} />
       <Tab.Screen name="Insights" component={HrInsights} />
       <Tab.Screen name="Profile"  component={CommonProfile} />

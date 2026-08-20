@@ -55,15 +55,25 @@ export class LeavesController {
   }
 
   @Get()
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @ApiOperation({
-    summary: 'All leave requests (manager/HR/Admin)',
-    description: 'Backs the approvals inbox. Paged — default 50, max 200.',
+    summary: 'Leave requests awaiting my decision (manager/Admin)',
+    description:
+      "A manager sees their direct reports' leave; an admin sees leave " +
+      'filed by managers/HR/admins. HR does not approve leave. ' +
+      'Paged — default 50, max 200.',
   })
   @ApiQuery({ name: 'limit', required: false })
   @ApiQuery({ name: 'offset', required: false })
-  findAll(@Query('limit') limit?: string, @Query('offset') offset?: string) {
+  async findAll(
+    @CurrentUser() user: User,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    const actorEmployeeId = await this.access.employeeIdOf(user);
     return this.leavesService.findAll(
+      { id: user.id, role: user.role },
+      actorEmployeeId,
       limit ? +limit : undefined,
       offset ? +offset : undefined,
     );
@@ -109,17 +119,42 @@ export class LeavesController {
    * from the request let anyone attribute their decision to another user,
    * destroying the audit trail; it was also always undefined in practice,
    * since the app sends no body here.
+   *
+   * Who may actually decide is dynamic, not a static role list: an employee's
+   * leave is decided by their own manager; a manager's or HR's leave escalates
+   * to admin. `LeavesService` enforces this and throws 403 otherwise.
    */
   @Patch(':id/approve')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
-  approve(@Param('id') id: string, @CurrentUser('id') approverId: string) {
-    return this.leavesService.approve(id, approverId);
+  @ApiForbiddenResponse({
+    description:
+      "Only this employee's manager (or admin, for a manager/HR applicant) may decide",
+  })
+  async approve(@Param('id') id: string, @CurrentUser() user: User) {
+    const actorEmployeeId = await this.access.employeeIdOf(user);
+    return this.leavesService.approve(
+      id,
+      { id: user.id, role: user.role },
+      actorEmployeeId,
+    );
   }
 
   @Patch(':id/reject')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
-  reject(@Param('id') id: string, @Body('reason') reason: string) {
-    return this.leavesService.reject(id, reason);
+  @ApiForbiddenResponse({
+    description:
+      "Only this employee's manager (or admin, for a manager/HR applicant) may decide",
+  })
+  async reject(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @CurrentUser() user: User,
+  ) {
+    const actorEmployeeId = await this.access.employeeIdOf(user);
+    return this.leavesService.reject(
+      id,
+      reason,
+      { id: user.id, role: user.role },
+      actorEmployeeId,
+    );
   }
 
   @Patch(':id/cancel')

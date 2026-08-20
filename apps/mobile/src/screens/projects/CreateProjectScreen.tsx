@@ -21,7 +21,7 @@ const isoInDays = (days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** Managers/HR/admin create a project board here; it appears under Goals for everyone. */
+/** Admin creates a project board here; it appears under Goals for everyone. */
 export default function CreateProjectScreen({ navigation }: any) {
   const [name, setName] = useState('');
   const [key, setKey] = useState('');

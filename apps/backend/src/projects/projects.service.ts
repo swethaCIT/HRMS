@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -18,6 +19,7 @@ import {
   UpdateTeamMemberDto,
 } from './dto/project.dto';
 import { Employee } from '../employees/entities/employee.entity';
+import { UserRole } from '../users/entities/user.entity';
 import { round1 } from './util';
 import { TeamAccessLevel } from './entities/project-team.entity';
 import { ActivityService, Actor } from './activity.service';
@@ -405,8 +407,31 @@ export class ProjectsService {
     return { success: true };
   }
 
+  /**
+   * A manager may only add plain employees to their team roster — assigning a
+   * project its HR or manager is an admin action. Only called when the caller
+   * is a manager; admin (the only other role the controller's `@Roles` lets
+   * through) is unrestricted.
+   */
+  private async assertAddableByManager(employeeId: string): Promise<void> {
+    const target = await this.employeeRepo.findOne({
+      where: { id: employeeId },
+      relations: { user: true },
+    });
+    if (target?.user?.role && target.user.role !== UserRole.EMPLOYEE) {
+      throw new ForbiddenException(
+        'A manager may only add employees to the team — assigning HR or a manager is an admin action.',
+      );
+    }
+  }
+
   /** Put an employee on a team, with the access level the manager chose. */
-  async addMember(teamId: string, dto: AddTeamMemberDto, actor?: Actor) {
+  async addMember(
+    teamId: string,
+    dto: AddTeamMemberDto,
+    actor?: Actor,
+    caller?: { role?: string },
+  ) {
     const team = await this.teamRepo.findOne({ where: { id: teamId } });
     if (!team) throw new NotFoundException('Team not found');
     const exists = await this.memberRepo.findOne({
@@ -414,6 +439,9 @@ export class ProjectsService {
     });
     if (exists)
       throw new BadRequestException(`${dto.name} is already on this team`);
+    if (caller?.role === UserRole.MANAGER) {
+      await this.assertAddableByManager(dto.employeeId);
+    }
 
     const member = await this.memberRepo.save(
       this.memberRepo.create({
@@ -440,14 +468,20 @@ export class ProjectsService {
   }
 
   /** Batch version — the mobile picker adds a whole selection at once. */
-  async addMembers(teamId: string, members: AddTeamMemberDto[], actor?: Actor) {
+  async addMembers(
+    teamId: string,
+    members: AddTeamMemberDto[],
+    actor?: Actor,
+    caller?: { role?: string },
+  ) {
     const added: ProjectTeamMember[] = [];
     const skipped: { name: string; reason: string }[] = [];
     for (const m of members) {
       try {
-        added.push(await this.addMember(teamId, m, actor));
+        added.push(await this.addMember(teamId, m, actor, caller));
       } catch (err: any) {
-        // One duplicate shouldn't discard the rest of the selection.
+        // One duplicate (or a manager trying to add HR/manager) shouldn't
+        // discard the rest of the selection.
         skipped.push({ name: m.name, reason: err?.message ?? 'Could not add' });
       }
     }

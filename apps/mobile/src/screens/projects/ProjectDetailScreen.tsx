@@ -27,6 +27,8 @@ export default function ProjectDetailScreen({ route, navigation }: any) {
   const projectId: string = route?.params?.id;
   const role = useSelector((s: RootState) => s.auth.user?.role);
   const canManage = !!managementKind(role);
+  // Only admin creates a team (this is how the project gets its HR/manager assigned).
+  const isAdmin = role === 'admin';
 
   const [project, setProject] = useState<any>(null);
   const [burn, setBurn] = useState<any>(null);
@@ -119,15 +121,15 @@ export default function ProjectDetailScreen({ route, navigation }: any) {
         subtitle={`${project.key} · ${status.label}`}
         navigation={navigation}
         right={
-          canManage ? (
-            <TouchableOpacity
-              style={st.addBtn}
-              onPress={() => navigation?.navigate('CreateWorkItem', { projectId, projectKey: project.key })}
-              activeOpacity={0.85}
-            >
-              <Text style={st.addBtnTx}>+ Item</Text>
-            </TouchableOpacity>
-          ) : undefined
+          // Anyone signed in may create a work item — an employee must be able
+          // to raise a task or a bug for themselves.
+          <TouchableOpacity
+            style={st.addBtn}
+            onPress={() => navigation?.navigate('CreateWorkItem', { projectId, projectKey: project.key })}
+            activeOpacity={0.85}
+          >
+            <Text style={st.addBtnTx}>+ Item</Text>
+          </TouchableOpacity>
         }
       />
 
@@ -248,7 +250,7 @@ export default function ProjectDetailScreen({ route, navigation }: any) {
         {/* ── Teams ── */}
         <View style={st.sectionHead}>
           <Text style={st.sectionTitle}>TEAMS · {project.teams?.length ?? 0}</Text>
-          {canManage && (
+          {isAdmin && (
             <TouchableOpacity onPress={() => navigation?.navigate('CreateTeam', { projectId, name: project.name })}>
               <Text style={st.sectionLink}>+ Add team</Text>
             </TouchableOpacity>

@@ -372,6 +372,21 @@ async function main() {
       console.log(`   ↳ enterprise fields for ${p.employeeId}`);
     }
 
+    // manager link (idempotent — kept in sync every run). Only the plain
+    // employee needs a real managerId: leave/regularization approval routes
+    // to this manager specifically, while a manager's or HR's own request
+    // always escalates to admin regardless of who they nominally report to.
+    if (emp && p.role === UserRole.EMPLOYEE) {
+      const manager = await employeeRepo.findOne({
+        where: { employeeId: 'EMP003' },
+      });
+      if (manager && emp.managerId !== manager.id) {
+        emp.managerId = manager.id;
+        await employeeRepo.save(emp);
+        console.log(`   ↳ managerId set for ${p.employeeId} → ${manager.employeeId}`);
+      }
+    }
+
     // assets (idempotent — also seeds for pre-existing employees)
     if (
       emp &&

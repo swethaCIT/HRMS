@@ -4,7 +4,6 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { managementKind } from '../../store/slices/authSlice';
 import { projectApi, workItemApi } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import Icon from '../../components/Icon';
@@ -14,11 +13,11 @@ import { PROJECT_STATUS_META, ProjectSummary, relativeDays, T } from './boardThe
 
 /**
  * "Goals" — the project list. Tapping a project opens its board (teams, sprints,
- * backlog and reports). Managers/HR/admin can create new projects from here.
+ * backlog and reports). Only admin can create new projects from here.
  */
 export default function ProjectsScreen({ navigation }: any) {
   const role = useSelector((s: RootState) => s.auth.user?.role);
-  const canManage = !!managementKind(role);
+  const canManage = role === 'admin';
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [mine, setMine] = useState<{ total: number; active: number; closed: number; remaining: number } | null>(null);

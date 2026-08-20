@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl,
 } from 'react-native';
@@ -9,6 +9,28 @@ import { managementKind } from '../../store/slices/authSlice';
 import { T } from '../../data/managerData';
 
 const CALENDAR_TYPES = new Set(['calendar_invite', 'calendar_update', 'calendar_cancel', 'calendar_reminder']);
+
+/**
+ * Groups the raw notification `type` values into the handful of categories a
+ * user actually thinks in, so the same filter row works for every role
+ * (employee/manager/HR/admin) without knowing their specific inbox contents.
+ */
+type Category = 'all' | 'leave' | 'calendar' | 'work_item' | 'payroll' | 'other';
+const CATEGORIES: { key: Category; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'leave', label: 'Leave & Approvals' },
+  { key: 'calendar', label: 'Calendar' },
+  { key: 'work_item', label: 'Work Items' },
+  { key: 'payroll', label: 'Payroll' },
+  { key: 'other', label: 'Other' },
+];
+function categoryOf(type: string): Category {
+  if (type === 'leave' || type === 'approval') return 'leave';
+  if (CALENDAR_TYPES.has(type)) return 'calendar';
+  if (type === 'work_item') return 'work_item';
+  if (type === 'payroll') return 'payroll';
+  return 'other';
+}
 
 /**
  * Where a notification takes you when tapped, based on type + the user's role.
@@ -74,8 +96,19 @@ export default function NotificationsScreen({ navigation }: any) {
   const { items, loading } = useSelector((s: RootState) => s.notifications);
   const role = useSelector((s: RootState) => s.auth.user?.role);
   const unread = items.filter((i) => !i.read).length;
+  const [filter, setFilter] = useState<Category>('all');
 
   useEffect(() => { dispatch(fetchNotifications()); }, [dispatch]);
+
+  const counts = useMemo(() => {
+    const c: Record<Category, number> = { all: items.length, leave: 0, calendar: 0, work_item: 0, payroll: 0, other: 0 };
+    for (const n of items) c[categoryOf(n.type)] += 1;
+    return c;
+  }, [items]);
+  const visibleItems = useMemo(
+    () => (filter === 'all' ? items : items.filter((n) => categoryOf(n.type) === filter)),
+    [items, filter],
+  );
 
   const onTapNotification = (n: { id: string; type: string; eventId?: string | null }) => {
     dispatch(markReadLocal(n.id));
@@ -97,6 +130,19 @@ export default function NotificationsScreen({ navigation }: any) {
             <TouchableOpacity style={st.allBtn} onPress={() => dispatch(markAllReadLocal())}><Text style={st.allBtnTx}>Mark all read</Text></TouchableOpacity>
           )}
         </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.filterRow}>
+          {CATEGORIES.map((c) => {
+            const active = filter === c.key;
+            const count = counts[c.key];
+            if (c.key !== 'all' && count === 0) return null;
+            return (
+              <TouchableOpacity key={c.key} style={[st.filterChip, active && st.filterChipActive]} onPress={() => setFilter(c.key)}>
+                <Text style={[st.filterChipTx, active && st.filterChipTxActive]}>{c.label}{count > 0 ? ` (${count})` : ''}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <ScrollView
@@ -108,7 +154,10 @@ export default function NotificationsScreen({ navigation }: any) {
         {items.length === 0 && !loading && (
           <View style={st.empty}><Text style={{ fontSize: 40 }}>🔔</Text><Text style={st.emptyTx}>No notifications yet</Text></View>
         )}
-        {items.map((n) => {
+        {items.length > 0 && visibleItems.length === 0 && (
+          <View style={st.empty}><Text style={{ fontSize: 40 }}>🔎</Text><Text style={st.emptyTx}>No notifications in this filter</Text></View>
+        )}
+        {visibleItems.map((n) => {
           const meta = TYPE_META[n.type] ?? TYPE_META.info;
           return (
             <TouchableOpacity
@@ -144,6 +193,12 @@ const st = StyleSheet.create({
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
   allBtn: { backgroundColor: '#FFF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
   allBtnTx: { color: T.primary, fontWeight: '700', fontSize: 12 },
+
+  filterRow: { gap: 8, paddingTop: 14, paddingBottom: 4, paddingHorizontal: 4 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.12)' },
+  filterChipActive: { backgroundColor: '#FFF' },
+  filterChipTx: { color: 'rgba(255,255,255,0.75)', fontWeight: '600', fontSize: 12 },
+  filterChipTxActive: { color: T.primary },
 
   body: { flex: 1 },
   card: { flexDirection: 'row', gap: 12, backgroundColor: T.card, borderRadius: 14, padding: 14, marginBottom: 10, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
