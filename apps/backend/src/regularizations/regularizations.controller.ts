@@ -54,13 +54,19 @@ export class RegularizationsController {
   }
 
   @Get()
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   @ApiOperation({
-    summary: 'All correction requests (manager/HR/Admin)',
-    description: 'Backs the approvals inbox.',
+    summary: 'Correction requests awaiting my decision (manager/Admin)',
+    description:
+      "A manager sees their direct reports' corrections; an admin sees " +
+      'corrections filed by managers/HR/admins. HR does not approve these.',
   })
-  findAll() {
-    return this.regularizationsService.findAll();
+  async findAll(@CurrentUser() user: User) {
+    const actorEmployeeId = await this.access.employeeIdOf(user);
+    return this.regularizationsService.findAll(
+      { id: user.id, role: user.role },
+      actorEmployeeId,
+    );
   }
 
   @Get('employee/:employeeId')
@@ -81,16 +87,41 @@ export class RegularizationsController {
     return this.regularizationsService.findByEmployee(employeeId);
   }
 
-  /** Approver identity comes from the token, not the body — see LeavesController. */
+  /**
+   * Approver identity comes from the token, not the body — see LeavesController.
+   * Who may actually decide is dynamic: an employee's correction is decided by
+   * their own manager; a manager's or HR's correction escalates to admin.
+   */
   @Patch(':id/approve')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
-  approve(@Param('id') id: string, @CurrentUser('id') approverId: string) {
-    return this.regularizationsService.approve(id, approverId);
+  @ApiForbiddenResponse({
+    description:
+      "Only this employee's manager (or admin, for a manager/HR applicant) may decide",
+  })
+  async approve(@Param('id') id: string, @CurrentUser() user: User) {
+    const actorEmployeeId = await this.access.employeeIdOf(user);
+    return this.regularizationsService.approve(
+      id,
+      { id: user.id, role: user.role },
+      actorEmployeeId,
+    );
   }
 
   @Patch(':id/reject')
-  @Roles(UserRole.MANAGER, UserRole.HR, UserRole.ADMIN)
-  reject(@Param('id') id: string, @Body('reason') reason?: string) {
-    return this.regularizationsService.reject(id, reason);
+  @ApiForbiddenResponse({
+    description:
+      "Only this employee's manager (or admin, for a manager/HR applicant) may decide",
+  })
+  async reject(
+    @Param('id') id: string,
+    @Body('reason') reason: string | undefined,
+    @CurrentUser() user: User,
+  ) {
+    const actorEmployeeId = await this.access.employeeIdOf(user);
+    return this.regularizationsService.reject(
+      id,
+      reason,
+      { id: user.id, role: user.role },
+      actorEmployeeId,
+    );
   }
 }

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -29,6 +30,7 @@ import {
   UpdateWorkItemDto,
 } from './dto/project.dto';
 import { WorkItemState, WorkItemType } from './entities/work-item.entity';
+import { TeamAccessLevel } from './entities/project-team.entity';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -40,8 +42,12 @@ import { User, UserRole } from '../users/entities/user.entity';
  *
  * Permissions, matching how the team actually works:
  *  - Everyone signed in can READ the board.
- *  - Everyone can CREATE items and move/log work on them — an employee must be
- *    able to raise a task or a bug for themselves.
+ *  - Everyone can CREATE items and CHANGE STATE on them — an employee must be
+ *    able to raise a task or a bug for themselves and move it along.
+ *  - EDITING a field or LOGGING WORK on an item that belongs to a team
+ *    requires at least `contribute` access on that team — the access level
+ *    the team's manager grants (`ProjectsService.accessFor`). Manager/HR/admin
+ *    always have it; a backlog item with no team is unrestricted.
  *  - Only manager/HR/admin can DELETE, so no employee can erase a record
  *    (and even then it's written to the project's audit trail first).
  */
@@ -180,15 +186,20 @@ export class WorkItemsController {
   @ApiOperation({
     summary: 'Update a work item',
     description:
-      'Partial update. Every changed field is written to the audit trail.',
+      'Partial update. Every changed field is written to the audit trail. ' +
+      "Requires at least `contribute` access on the item's team.",
   })
   @ApiParam({ name: 'id', description: 'Work item id' })
   @ApiBody({ type: UpdateWorkItemDto })
+  @ApiForbiddenResponse({
+    description: 'You need contribute access on this team to edit its work items',
+  })
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateWorkItemDto,
     @CurrentUser() user: User,
   ) {
+    await this.assertContributeAccess(id, user);
     const name = await this.projects.displayName(user);
     return this.items.update(id, dto, { id: user?.id, name });
   }
@@ -237,19 +248,43 @@ export class WorkItemsController {
   @ApiOperation({
     summary: 'Log time against an item',
     description:
-      'Adds hours to completed work and reduces remaining work. This is what the individual reports count as time spent.',
+      'Adds hours to completed work and reduces remaining work. This is what the individual reports count as time spent. ' +
+      "Requires at least `contribute` access on the item's team.",
   })
   @ApiParam({ name: 'id', description: 'Work item id' })
   @ApiBody({ type: LogWorkDto })
+  @ApiForbiddenResponse({
+    description: 'You need contribute access on this team to log work on it',
+  })
   async logWork(
     @Param('id') id: string,
     @Body() dto: LogWorkDto,
     @CurrentUser() user: User,
   ) {
+    await this.assertContributeAccess(id, user);
     const [employeeId, name] = await Promise.all([
       this.projects.employeeIdOf(user),
       this.projects.displayName(user),
     ]);
     return this.items.logWork(id, dto, { employeeId, name, userId: user?.id });
+  }
+
+  /**
+   * A backlog item with no team is unrestricted (there's nothing to scope
+   * access to); otherwise the caller needs at least `contribute` — the level
+   * the team's manager grants via `PATCH teams/members/:memberId`.
+   */
+  private async assertContributeAccess(
+    itemId: string,
+    user: User,
+  ): Promise<void> {
+    const teamId = await this.items.getTeamId(itemId);
+    if (!teamId) return;
+    const level = await this.projects.accessFor(teamId, user);
+    if (level === TeamAccessLevel.READ) {
+      throw new ForbiddenException(
+        'You need contribute access on this project team to do this.',
+      );
+    }
   }
 }

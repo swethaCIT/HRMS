@@ -715,7 +715,13 @@ export class TeamCalendarService {
     return map;
   }
 
-  /** Notify every participant, resolving employee -> user id. Never breaks the calling create/update/cancel flow. */
+  /**
+   * Notify every participant, resolving employee -> user id. `dispatch()`
+   * itself emails the recipient (and pushes, when they have a device token)
+   * — this is the single call that puts "you've been invited/updated/
+   * cancelled" in their inbox, not just the in-app list. Never breaks the
+   * calling create/update/cancel flow.
+   */
   private async notifyParticipants(
     participants: EventParticipant[],
     type: NotificationType,

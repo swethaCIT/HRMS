@@ -160,6 +160,15 @@ export class WorkItemsService {
     return childrenOf(null).map(build);
   }
 
+  /** Cheap lookup used only to decide whether a per-team access check applies. */
+  async getTeamId(id: string): Promise<string | null> {
+    const item = await this.itemRepo.findOne({
+      where: { id },
+      select: { teamId: true },
+    });
+    return item?.teamId ?? null;
+  }
+
   async findOne(id: string) {
     const item = await this.itemRepo.findOne({ where: { id } });
     if (!item) throw new NotFoundException('Work item not found');

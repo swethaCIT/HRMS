@@ -16,8 +16,14 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { MailService } from '../mail/mail.service';
 import { UsersService } from '../users/users.service';
-import { UserRole } from '../users/entities/user.entity';
+import { User, UserRole } from '../users/entities/user.entity';
+import { Employee } from '../employees/entities/employee.entity';
 import { clampPaging } from '../common/utils/pagination';
+
+export interface LeaveActor {
+  id: string;
+  role?: UserRole;
+}
 
 @Injectable()
 export class LeavesService {
@@ -26,6 +32,8 @@ export class LeavesService {
   constructor(
     @InjectRepository(Leave)
     private readonly leaveRepo: Repository<Leave>,
+    @InjectRepository(Employee)
+    private readonly employeeRepo: Repository<Employee>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
@@ -102,29 +110,80 @@ export class LeavesService {
     return saved;
   }
 
-  /** Org-wide leave, bounded and newest-first (backs the approvals inbox). */
-  async findAll(limit?: number, offset?: number): Promise<Leave[]> {
+  /**
+   * Bounded, newest-first, scoped to what `actor` may actually decide on
+   * (backs the approvals inbox): a manager sees their direct reports' leave,
+   * an admin sees leave filed by managers/HR/admins — not each other's.
+   */
+  async findAll(
+    actor: LeaveActor,
+    actorEmployeeId: string | null,
+    limit?: number,
+    offset?: number,
+  ): Promise<Leave[]> {
     const { take, skip } = clampPaging(limit, offset);
-    return this.leaveRepo.find({
-      relations: { employee: true },
+    const all = await this.leaveRepo.find({
+      relations: { employee: { user: true } },
       order: { createdAt: 'DESC' },
-      take,
-      skip,
     });
+    const visible = all.filter((leave) =>
+      this.canDecide(leave, actor, actorEmployeeId),
+    );
+    return visible.slice(skip, skip + take);
   }
 
   async findByEmployee(employeeId: string): Promise<Leave[]> {
     return this.leaveRepo.find({ where: { employee: { id: employeeId } } });
   }
 
-  async approve(id: string, approverId: string): Promise<Leave> {
+  /**
+   * Who may decide on `leave`: an employee's own leave is decided by their
+   * direct manager only; a manager's or HR's own leave escalates to admin.
+   * Neither HR nor admin has a say in an ordinary employee's leave.
+   */
+  private canDecide(
+    leave: Leave,
+    actor: LeaveActor,
+    actorEmployeeId: string | null,
+  ): boolean {
+    const applicantRole = leave.employee?.user?.role;
+    if (applicantRole === UserRole.EMPLOYEE) {
+      return (
+        actor.role === UserRole.MANAGER &&
+        !!actorEmployeeId &&
+        leave.employee?.managerId === actorEmployeeId
+      );
+    }
+    return actor.role === UserRole.ADMIN;
+  }
+
+  private assertCanDecide(
+    leave: Leave,
+    actor: LeaveActor,
+    actorEmployeeId: string | null,
+  ): void {
+    if (this.canDecide(leave, actor, actorEmployeeId)) return;
+    const applicantRole = leave.employee?.user?.role;
+    throw new ForbiddenException(
+      applicantRole === UserRole.EMPLOYEE
+        ? "Only this employee's manager can approve or reject this leave."
+        : 'Only an admin can approve or reject this leave.',
+    );
+  }
+
+  async approve(
+    id: string,
+    actor: LeaveActor,
+    actorEmployeeId: string | null,
+  ): Promise<Leave> {
     const leave = await this.leaveRepo.findOne({
       where: { id },
       relations: { employee: { user: true } },
     });
     if (!leave) throw new NotFoundException('Leave not found');
+    this.assertCanDecide(leave, actor, actorEmployeeId);
     leave.status = LeaveStatus.APPROVED;
-    leave.approvedById = approverId;
+    leave.approvedById = actor.id;
     leave.decidedAt = new Date();
     const saved = await this.leaveRepo.save(leave);
     if (leave.employee?.id)
@@ -137,12 +196,18 @@ export class LeavesService {
     return saved;
   }
 
-  async reject(id: string, reason: string): Promise<Leave> {
+  async reject(
+    id: string,
+    reason: string,
+    actor: LeaveActor,
+    actorEmployeeId: string | null,
+  ): Promise<Leave> {
     const leave = await this.leaveRepo.findOne({
       where: { id },
       relations: { employee: { user: true } },
     });
     if (!leave) throw new NotFoundException('Leave not found');
+    this.assertCanDecide(leave, actor, actorEmployeeId);
     leave.status = LeaveStatus.REJECTED;
     leave.rejectionReason = reason;
     leave.decidedAt = new Date();
@@ -214,7 +279,27 @@ export class LeavesService {
     }
   }
 
-  /** Email the applicant a confirmation and alert HR/admin of the new request. Never breaks create(). */
+  /**
+   * Who gets the "new request pending approval" notice for `employee`'s leave —
+   * mirrors `canDecide`: their direct manager, or every admin when the
+   * applicant is themselves a manager/HR/admin.
+   */
+  private async resolveApprovers(employee: {
+    managerId?: string;
+    user?: { role?: UserRole };
+  }): Promise<User[]> {
+    if (employee.user?.role === UserRole.EMPLOYEE) {
+      if (!employee.managerId) return [];
+      const manager = await this.employeeRepo.findOne({
+        where: { id: employee.managerId },
+        relations: { user: true },
+      });
+      return manager?.user ? [manager.user] : [];
+    }
+    return this.users.findApprovers([UserRole.ADMIN]);
+  }
+
+  /** Email the applicant a confirmation and alert whoever can decide it of the new request. Never breaks create(). */
   private async notifyApplied(leaveId: string): Promise<void> {
     try {
       const leave = await this.leaveRepo.findOne({
@@ -244,11 +329,7 @@ export class LeavesService {
           { type: 'leave', leaveId: leave.id },
         );
 
-      const approvers = await this.users.findApprovers([
-        UserRole.MANAGER,
-        UserRole.HR,
-        UserRole.ADMIN,
-      ]);
+      const approvers = await this.resolveApprovers(leave.employee);
       const approverSubject = 'New leave request pending approval';
       const approverBody = `${applicantName} applied for ${leave.type} leave (${range}, ${leave.totalDays} day(s)). Review it in the HR dashboard.`;
       await Promise.all(

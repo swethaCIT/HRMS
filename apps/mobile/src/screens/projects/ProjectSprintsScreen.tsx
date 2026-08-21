@@ -4,7 +4,6 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { managementKind } from '../../store/slices/authSlice';
 import { projectApi } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import { getErrorMessage } from '../../utils/errorMessage';
@@ -26,7 +25,8 @@ export default function ProjectSprintsScreen({ route, navigation }: any) {
   const projectId: string = route?.params?.projectId;
   const projectKey: string | undefined = route?.params?.projectKey;
   const role = useSelector((s: RootState) => s.auth.user?.role);
-  const canManage = !!managementKind(role);
+  // Only a manager creates sprints (backend: POST /projects/:id/sprints is manager-only).
+  const canManage = role === 'manager';
 
   const [sprints, setSprints] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);

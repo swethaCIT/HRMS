@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -10,7 +15,13 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { MailService } from '../mail/mail.service';
 import { UsersService } from '../users/users.service';
-import { UserRole } from '../users/entities/user.entity';
+import { User, UserRole } from '../users/entities/user.entity';
+import { Employee } from '../employees/entities/employee.entity';
+
+export interface RegularizationActor {
+  id: string;
+  role?: UserRole;
+}
 
 @Injectable()
 export class RegularizationsService {
@@ -19,6 +30,8 @@ export class RegularizationsService {
   constructor(
     @InjectRepository(Regularization)
     private readonly regRepo: Repository<Regularization>,
+    @InjectRepository(Employee)
+    private readonly employeeRepo: Repository<Employee>,
     private readonly notifications: NotificationsService,
     private readonly mail: MailService,
     private readonly users: UsersService,
@@ -53,11 +66,20 @@ export class RegularizationsService {
     return saved;
   }
 
-  findAll(): Promise<Regularization[]> {
-    return this.regRepo.find({
-      relations: { employee: true },
+  /**
+   * Scoped to what `actor` may actually decide on (backs the approvals
+   * inbox): a manager sees their direct reports' corrections, an admin sees
+   * corrections filed by managers/HR/admins — not each other's.
+   */
+  async findAll(
+    actor: RegularizationActor,
+    actorEmployeeId: string | null,
+  ): Promise<Regularization[]> {
+    const all = await this.regRepo.find({
+      relations: { employee: { user: true } },
       order: { createdAt: 'DESC' },
     });
+    return all.filter((reg) => this.canDecide(reg, actor, actorEmployeeId));
   }
 
   findByEmployee(employeeId: string): Promise<Regularization[]> {
@@ -67,14 +89,54 @@ export class RegularizationsService {
     });
   }
 
-  async approve(id: string, approverId: string): Promise<Regularization> {
+  /**
+   * Who may decide on `reg`: an employee's own correction is decided by their
+   * direct manager only; a manager's or HR's own correction escalates to
+   * admin. Neither HR nor admin has a say in an ordinary employee's request.
+   */
+  private canDecide(
+    reg: Regularization,
+    actor: RegularizationActor,
+    actorEmployeeId: string | null,
+  ): boolean {
+    const applicantRole = reg.employee?.user?.role;
+    if (applicantRole === UserRole.EMPLOYEE) {
+      return (
+        actor.role === UserRole.MANAGER &&
+        !!actorEmployeeId &&
+        reg.employee?.managerId === actorEmployeeId
+      );
+    }
+    return actor.role === UserRole.ADMIN;
+  }
+
+  private assertCanDecide(
+    reg: Regularization,
+    actor: RegularizationActor,
+    actorEmployeeId: string | null,
+  ): void {
+    if (this.canDecide(reg, actor, actorEmployeeId)) return;
+    const applicantRole = reg.employee?.user?.role;
+    throw new ForbiddenException(
+      applicantRole === UserRole.EMPLOYEE
+        ? "Only this employee's manager can approve or reject this correction."
+        : 'Only an admin can approve or reject this correction.',
+    );
+  }
+
+  async approve(
+    id: string,
+    actor: RegularizationActor,
+    actorEmployeeId: string | null,
+  ): Promise<Regularization> {
     const reg = await this.regRepo.findOne({
       where: { id },
       relations: { employee: { user: true } },
     });
     if (!reg) throw new NotFoundException('Regularization request not found');
+    this.assertCanDecide(reg, actor, actorEmployeeId);
     reg.status = RegularizationStatus.APPROVED;
-    reg.approvedById = approverId;
+    reg.approvedById = actor.id;
     reg.decidedAt = new Date();
     const saved = await this.regRepo.save(reg);
     void this.notify(
@@ -85,12 +147,18 @@ export class RegularizationsService {
     return saved;
   }
 
-  async reject(id: string, reason?: string): Promise<Regularization> {
+  async reject(
+    id: string,
+    reason: string | undefined,
+    actor: RegularizationActor,
+    actorEmployeeId: string | null,
+  ): Promise<Regularization> {
     const reg = await this.regRepo.findOne({
       where: { id },
       relations: { employee: { user: true } },
     });
     if (!reg) throw new NotFoundException('Regularization request not found');
+    this.assertCanDecide(reg, actor, actorEmployeeId);
     reg.status = RegularizationStatus.REJECTED;
     reg.decidedAt = new Date();
     reg.decisionNote = reason ?? '';
@@ -132,7 +200,27 @@ export class RegularizationsService {
     }
   }
 
-  /** Email the applicant a confirmation and alert Manager/HR/Admin of the new request. */
+  /**
+   * Who gets the "new request pending approval" notice for `employee`'s
+   * correction — mirrors `canDecide`: their direct manager, or every admin
+   * when the applicant is themselves a manager/HR/admin.
+   */
+  private async resolveApprovers(employee: {
+    managerId?: string;
+    user?: { role?: UserRole };
+  }): Promise<User[]> {
+    if (employee.user?.role === UserRole.EMPLOYEE) {
+      if (!employee.managerId) return [];
+      const manager = await this.employeeRepo.findOne({
+        where: { id: employee.managerId },
+        relations: { user: true },
+      });
+      return manager?.user ? [manager.user] : [];
+    }
+    return this.users.findApprovers([UserRole.ADMIN]);
+  }
+
+  /** Email the applicant a confirmation and alert whoever can decide it of the new request. */
   private async notifyApplied(regId: string): Promise<void> {
     try {
       const reg = await this.regRepo.findOne({
@@ -163,11 +251,7 @@ export class RegularizationsService {
           { type: 'regularization', regularizationId: reg.id },
         );
 
-      const approvers = await this.users.findApprovers([
-        UserRole.MANAGER,
-        UserRole.HR,
-        UserRole.ADMIN,
-      ]);
+      const approvers = await this.resolveApprovers(reg.employee);
       const approverSubject = 'New regularization request pending approval';
       const approverBody = `${applicantName} requested an attendance correction for ${when} (${times}). Review it in the Approvals inbox.`;
       await Promise.all(
