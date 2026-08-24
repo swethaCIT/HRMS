@@ -63,6 +63,6 @@ export default function ProgressRing({
 
 const styles = StyleSheet.create({
   center: { position: 'absolute', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  label: { fontSize: 20, fontWeight: '800', color: '#1F2937' },
-  subLabel: { fontSize: 11, color: '#9CA3AF', marginTop: 2 },
+  label: { fontSize: 24, fontWeight: '800', color: '#1F2937' },
+  subLabel: { fontSize: 12, color: '#9CA3AF', marginTop: 3 },
 });
