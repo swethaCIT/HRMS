@@ -16,13 +16,15 @@ import { fetchNotifications } from '../../store/slices/notificationsSlice';
 import { attendanceApi, leaveApi, announcementApi, holidayApi, assetApi} from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import Icon from '../../components/Icon';
+import ProgressRing from '../../components/home/ProgressRing';
+import { T, initialsOf } from '../../data/managerData';
 import GoalsSection from '../projects/GoalsSection';
 
-const STATUS_BADGE: Record<string, { label: string; bg: string; fg: string }> = {
-  present: { label: 'ON TIME', bg: '#D1FAE5', fg: '#065F46' },
-  late:    { label: 'LATE',    bg: '#FEF3C7', fg: '#92400E' },
-  wfh:     { label: 'WFH',     bg: '#DBEAFE', fg: '#1E40AF' },
-  half_day:{ label: 'HALF DAY',bg: '#FEF3C7', fg: '#92400E' },
+const WORK_STATUS: Record<string, { label: string; dot: string; bg: string; fg: string }> = {
+  notIn:   { label: 'Not checked in', dot: T.faint,       bg: T.line,      fg: T.sub },
+  office:  { label: 'In office',      dot: T.green.solid, bg: T.green.bg,  fg: T.green.fg },
+  remote:  { label: 'Remote',         dot: T.blue.solid,  bg: T.blue.bg,   fg: T.blue.fg },
+  done:    { label: 'Day complete',   dot: T.faint,       bg: T.line,      fg: T.sub },
 };
 const fmtTime = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -31,6 +33,8 @@ const { width } = Dimensions.get('window');
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const TODAY_INDEX = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+/** Standard workday used only to size the progress ring — no shift-length field exists on the employee record yet. */
+const STANDARD_WORKDAY_MS = 8 * 60 * 60 * 1000;
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -39,16 +43,11 @@ function getGreeting() {
   return 'Good Evening';
 }
 
-function formatHeaderDate() {
-  return new Date()
-    .toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })
-    .toUpperCase();
-}
-
-function formatCardDate() {
-  return new Date().toLocaleDateString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric',
-  });
+function formatElapsed(ms: number) {
+  const totalMin = Math.max(0, Math.floor(ms / 60000));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h}h ${m}m`;
 }
 
 export default function DashboardScreen({ navigation }: any) {
@@ -68,6 +67,13 @@ export default function DashboardScreen({ navigation }: any) {
   const [weekPresence, setWeekPresence] = useState<Record<string, boolean>>({});
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [nextHoliday, setNextHoliday] = useState<any>(null);
+  /** Ticks once a minute so the elapsed-time ring keeps moving while punched in, without extra network calls. */
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -159,6 +165,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const checkedIn = !!today?.checkIn;
   const checkedOut = !!today?.checkOut;
+  const isWfh = today?.status === 'wfh';
 
   const punchIn = async (mode: 'office' | 'wfh') => {
     if (!employee?.id) return;
@@ -182,30 +189,67 @@ export default function DashboardScreen({ navigation }: any) {
     catch { Alert.alert('Punch failed', 'Could not reach the server.'); }
     finally { setPunching(false); }
   };
+  /** Single toggle: Punch In → Punch Out → Done, always reading state from `today`, never local-only state. */
+  const onTogglePunch = () => {
+    if (checkedOut) return;
+    if (checkedIn) onPunchOut();
+    else onPunchIn();
+  };
 
-  const initials = user?.email
-    ? (user.email.split('@')[0].substring(0, 2)).toUpperCase()
-    : 'JD';
+  const fullName = employee ? `${employee.firstName ?? ''} ${employee.lastName ?? ''}`.trim() : '';
+  const initials = fullName ? initialsOf(fullName) : (user?.email?.split('@')[0].substring(0, 2) ?? 'JD').toUpperCase();
+  const subtitle = [employee?.designation, employee?.department].filter(Boolean).join(' - ');
+
+  const workStatusKey = checkedOut ? 'done' : checkedIn ? (isWfh ? 'remote' : 'office') : 'notIn';
+  const workStatus = WORK_STATUS[workStatusKey];
+
+  const checkInMs = today?.checkIn ? new Date(today.checkIn).getTime() : null;
+  const checkOutMs = today?.checkOut ? new Date(today.checkOut).getTime() : null;
+  const elapsedMs = checkInMs ? Math.max(0, (checkOutMs ?? nowTick) - checkInMs) : 0;
+  const ringProgress = elapsedMs / STANDARD_WORKDAY_MS;
+
+  const punchBtnLabel = checkedOut ? 'Punched Out' : checkedIn ? 'Punch Out' : 'Punch In';
+  const punchBtnDisabled = punching || checkedOut || !employee?.id;
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={T.header} />
 
       {/* ── Header ── */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerDate}>{formatHeaderDate()}</Text>
-          <Text style={styles.headerGreeting}>{getGreeting()} 👋</Text>
+        <View style={styles.headerTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerGreeting}>{getGreeting()}{fullName ? `, ${fullName.split(' ')[0]}` : ''} 👋</Text>
+            {!!subtitle && <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>}
+          </View>
+          <View style={styles.headerRight}>
+            <TouchableOpacity style={styles.bellWrap} onPress={() => navigation?.navigate('Notifications')}>
+              <Icon name="bell" size={18} color="#FFFFFF" />
+              {unread > 0 && <View style={styles.bellDot} />}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.avatar} onPress={() => navigation?.navigate('Profile')} activeOpacity={0.8}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.bellWrap} onPress={() => navigation?.navigate('Notifications')}>
-            <Icon name="bell" size={18} color="#FFFFFF" />
-            {unread > 0 && <View style={styles.bellDot} />}
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.avatar} onPress={() => navigation?.navigate('Profile')} activeOpacity={0.8}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </TouchableOpacity>
-        </View>
+        {(!!employee?.reportingManager || checkedIn || checkedOut) && (
+          <View style={styles.headerMetaRow}>
+            {!!employee?.reportingManager && (
+              <View style={styles.headerMetaLeft}>
+                <View style={styles.reportsAvatar}>
+                  <Text style={styles.reportsAvatarTx}>{initialsOf(employee.reportingManager)}</Text>
+                </View>
+                <Text style={styles.headerMetaText} numberOfLines={1}>
+                  Reports to <Text style={styles.headerMetaStrong}>{employee.reportingManager}</Text>
+                </Text>
+              </View>
+            )}
+            <View style={styles.statusPill}>
+              <View style={[styles.statusDot, { backgroundColor: workStatus.dot }]} />
+              <Text style={styles.statusPillText}>{workStatus.label}</Text>
+            </View>
+          </View>
+        )}
       </View>
 
       <ScrollView
@@ -217,51 +261,49 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Today's Attendance</Text>
-            <Text style={styles.cardDate}>{formatCardDate()}</Text>
+            <View style={[styles.badge, { backgroundColor: workStatus.bg }]}>
+              <Text style={[styles.badgeText, { color: workStatus.fg }]}>{workStatus.label}</Text>
+            </View>
           </View>
 
-          <View style={styles.punchRow}>
-            {/* Punch In */}
-            <View style={styles.punchBox}>
-              <View style={styles.punchIconWrap}><Text style={styles.punchEmoji}>🕐</Text></View>
-              <Text style={styles.punchLabel}>Punch In</Text>
-              {checkedIn ? (
-                <>
-                  <Text style={[styles.punchTime, { color: '#10B981' }]}>{fmtTime(today.checkIn)}</Text>
-                  <View style={[styles.badgeGreen, { backgroundColor: (STATUS_BADGE[today.status] ?? STATUS_BADGE.present).bg }]}>
-                    <Text style={[styles.badgeGreenText, { color: (STATUS_BADGE[today.status] ?? STATUS_BADGE.present).fg }]}>
-                      {(STATUS_BADGE[today.status] ?? STATUS_BADGE.present).label}
-                    </Text>
-                  </View>
-                </>
-              ) : (
-                <TouchableOpacity style={styles.punchBtn} onPress={onPunchIn} disabled={punching} activeOpacity={0.85}>
-                  {punching ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.punchBtnTx}>Tap to Punch In</Text>}
-                </TouchableOpacity>
-              )}
-            </View>
+          <View style={styles.attendanceBody}>
+            <ProgressRing
+              progress={ringProgress}
+              centerLabel={formatElapsed(elapsedMs)}
+              centerSubLabel="of 8h"
+              progressColor={T.primary}
+            />
 
-            <View style={styles.punchDivider} />
+            <View style={styles.punchInfo}>
+              <View style={styles.punchTimeRow}>
+                <View style={styles.punchIconWrap}><Icon name="clock" size={16} color={T.primary} /></View>
+                <View>
+                  <Text style={styles.punchLabel}>PUNCH IN</Text>
+                  <Text style={styles.punchTime}>{fmtTime(today?.checkIn) ?? '-- : --'}</Text>
+                </View>
+              </View>
+              <View style={styles.punchTimeRow}>
+                <View style={styles.punchIconWrap}><Icon name="log-out" size={16} color={T.red.solid} /></View>
+                <View>
+                  <Text style={styles.punchLabel}>PUNCH OUT</Text>
+                  <Text style={styles.punchTime}>{fmtTime(today?.checkOut) ?? '-- : --'}</Text>
+                </View>
+              </View>
 
-            {/* Punch Out */}
-            <View style={styles.punchBox}>
-              <View style={styles.punchIconWrap}><Text style={styles.punchEmoji}>📤</Text></View>
-              <Text style={styles.punchLabel}>Punch Out</Text>
-              {checkedOut ? (
-                <>
-                  <Text style={[styles.punchTime, { color: '#EF4444' }]}>{fmtTime(today.checkOut)}</Text>
-                  <View style={[styles.badgeGreen, { backgroundColor: '#F3F4F6' }]}><Text style={[styles.badgeGreenText, { color: '#6B7280' }]}>DONE</Text></View>
-                </>
-              ) : checkedIn ? (
-                <TouchableOpacity style={[styles.punchBtn, { backgroundColor: '#EF4444' }]} onPress={onPunchOut} disabled={punching} activeOpacity={0.85}>
-                  {punching ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.punchBtnTx}>Tap to Punch Out</Text>}
-                </TouchableOpacity>
-              ) : (
-                <>
-                  <Text style={[styles.punchTime, { color: '#9CA3AF' }]}>{'-- : --'}</Text>
-                  <View style={styles.badgeOrange}><Text style={styles.badgeOrangeText}>PENDING</Text></View>
-                </>
-              )}
+              <TouchableOpacity
+                style={[
+                  styles.punchBtn,
+                  checkedOut && styles.punchBtnDone,
+                  checkedIn && !checkedOut && styles.punchBtnOut,
+                ]}
+                onPress={onTogglePunch}
+                disabled={punchBtnDisabled}
+                activeOpacity={0.85}
+              >
+                {punching
+                  ? <ActivityIndicator color="#fff" size="small" />
+                  : <Text style={styles.punchBtnTx}>{punchBtnLabel}</Text>}
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -285,7 +327,9 @@ export default function DashboardScreen({ navigation }: any) {
                   onPress={() => navigation?.navigate('Announcements')}
                   style={[styles.annRow, i < arr.length - 1 && styles.annDivider]}
                 >
-                  <Text style={styles.annPin}>{a.pinned ? '📌' : '📣'}</Text>
+                  <View style={[styles.annIconWrap, a.pinned && styles.annIconWrapPinned]}>
+                    <Icon name={a.pinned ? 'tag' : 'megaphone'} size={15} color={a.pinned ? T.amber.fg : T.primary} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.annTitle} numberOfLines={1}>{a.title}</Text>
                     <Text style={styles.annBody} numberOfLines={1}>{a.body}</Text>
@@ -319,11 +363,10 @@ export default function DashboardScreen({ navigation }: any) {
           );
         })()}
 
-        {/* ── My Overview ── */}
+        {/* ── Work Overview ── */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>MY OVERVIEW</Text>
-            {/* Previously had no onPress at all — a dead control. */}
+            <Text style={styles.sectionTitle}>WORK OVERVIEW</Text>
             <TouchableOpacity onPress={() => navigation?.navigate?.('Profile')}>
               <Text style={styles.seeAll}>See All</Text>
             </TouchableOpacity>
@@ -331,19 +374,19 @@ export default function DashboardScreen({ navigation }: any) {
 
           <View style={styles.overviewGrid}>
             {[
-              { emoji: '📅', label: 'Leave Balance', value: leaveDays != null ? `${leaveDays} Days` : '—', bg: '#EFF6FF', iconBg: '#DBEAFE' },
-              { emoji: '📊', label: 'Attendance',    value: attendancePct != null ? `${attendancePct}%` : '—', bg: '#EFF6FF', iconBg: '#DBEAFE' },
-              { emoji: '💻', label: 'My Assets',     value: assetCount != null ? String(assetCount).padStart(2, '0') : '—', bg: '#EFF6FF', iconBg: '#DBEAFE' },
-              { emoji: '🎧', label: 'Support',       value: 'Ticket',  bg: '#FFF7ED', iconBg: '#FED7AA' },
+              { icon: 'calendar' as const, label: 'Leave Balance', value: leaveDays != null ? `${leaveDays} Days` : '—', bg: '#EFF6FF', iconBg: '#DBEAFE', fg: T.blue.fg, go: 'ApplyLeave' },
+              { icon: 'bar-chart' as const, label: 'Attendance',    value: attendancePct != null ? `${attendancePct}%` : '—', bg: '#EFF6FF', iconBg: '#DBEAFE', fg: T.blue.fg, go: 'Timesheet' },
+              { icon: 'box' as const, label: 'My Assets',     value: assetCount != null ? String(assetCount).padStart(2, '0') : '—', bg: '#EFF6FF', iconBg: '#DBEAFE', fg: T.blue.fg, go: 'Assets' },
+              { icon: 'headset' as const, label: 'Support',       value: 'Tickets',  bg: '#FFF7ED', iconBg: '#FED7AA', fg: T.amber.fg, go: 'MyTickets' },
             ].map((item) => (
               <TouchableOpacity
                 key={item.label}
                 style={[styles.overviewCard, { backgroundColor: item.bg }]}
                 activeOpacity={0.8}
-                onPress={() => item.label === 'My Assets' && navigation?.navigate('Assets')}
+                onPress={() => navigation?.navigate(item.go)}
               >
                 <View style={[styles.overviewIconCircle, { backgroundColor: item.iconBg }]}>
-                  <Text style={styles.overviewEmoji}>{item.emoji}</Text>
+                  <Icon name={item.icon} size={18} color={item.fg} />
                 </View>
                 <Text style={styles.overviewLabel}>{item.label}</Text>
                 <Text style={styles.overviewValue}>{item.value}</Text>
@@ -360,25 +403,19 @@ export default function DashboardScreen({ navigation }: any) {
           <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
           <View style={styles.quickRow}>
             {[
-              { emoji: '💳', label: 'Payslip' },
-              { emoji: '⏱',  label: 'Timesheet' },
-              { emoji: '📦', label: 'Assets' },
-              { emoji: '📝', label: 'Request' },
-              { emoji: '⏱️', label: 'Regularize' },
+              { icon: 'credit-card' as const, label: 'Payslip',    go: 'Payroll' },
+              { icon: 'hourglass' as const,   label: 'Timesheet',  go: 'Timesheet' },
+              { icon: 'box' as const,         label: 'Assets',     go: 'Assets' },
+              { icon: 'file-text' as const,   label: 'Request',    go: 'CreateRequest' },
+              { icon: 'clock' as const,       label: 'Regularize', go: 'Regularization' },
             ].map((item) => (
               <TouchableOpacity
                 key={item.label}
                 style={styles.quickChip}
                 activeOpacity={0.8}
-                onPress={() => {
-                  if (item.label === 'Assets')     navigation?.navigate('Assets');
-                  if (item.label === 'Payslip')    navigation?.navigate('Payroll');
-                  if (item.label === 'Timesheet')  navigation?.navigate('Timesheet');
-                  if (item.label === 'Request')    navigation?.navigate('CreateRequest');
-                  if (item.label === 'Regularize') navigation?.navigate('Regularization');
-                }}
+                onPress={() => navigation?.navigate(item.go)}
               >
-                <Text style={styles.quickEmoji}>{item.emoji}</Text>
+                <Icon name={item.icon} size={18} color={T.primary} />
                 <Text style={styles.quickLabel}>{item.label}</Text>
               </TouchableOpacity>
             ))}
@@ -410,7 +447,9 @@ export default function DashboardScreen({ navigation }: any) {
                       isToday  && styles.dotBlue,
                       isFuture && styles.dotGray,
                     ]}
-                  />
+                  >
+                    {isPast && <Icon name="check" size={10} color="#FFFFFF" strokeWidth={3} />}
+                  </View>
                 </View>
               );
             })}
@@ -424,29 +463,29 @@ export default function DashboardScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: T.bg,
   },
 
   /* Header */
   header: {
-    backgroundColor: '#1E1B4B',
+    backgroundColor: T.header,
     paddingTop: 48,
-    paddingBottom: 24,
+    paddingBottom: 20,
     paddingHorizontal: 20,
+  },
+  headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerDate: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.6)',
-    letterSpacing: 0.8,
-    fontWeight: '500',
+    alignItems: 'flex-start',
   },
   headerGreeting: {
     fontSize: 22,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.7)',
     marginTop: 2,
   },
   headerRight: {
@@ -462,7 +501,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bellEmoji: { fontSize: 16 },
   bellDot: {
     position: 'absolute',
     top: 6,
@@ -470,15 +508,15 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#EF4444',
+    backgroundColor: T.red.solid,
     borderWidth: 1.5,
-    borderColor: '#1E1B4B',
+    borderColor: T.header,
   },
   avatar: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#4F46E5',
+    backgroundColor: T.primary,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -489,6 +527,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 13,
   },
+  headerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 16,
+    gap: 10,
+  },
+  headerMetaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  reportsAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reportsAvatarTx: { color: '#FFF', fontWeight: '700', fontSize: 9 },
+  headerMetaText: { fontSize: 12.5, color: 'rgba(255,255,255,0.8)', flexShrink: 1 },
+  headerMetaStrong: { color: '#FFFFFF', fontWeight: '700' },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  statusDot: { width: 7, height: 7, borderRadius: 3.5 },
+  statusPillText: { fontSize: 11.5, color: '#FFFFFF', fontWeight: '600' },
 
   /* Body */
   body: { flex: 1 },
@@ -496,7 +569,7 @@ const styles = StyleSheet.create({
 
   /* Card */
   card: {
-    backgroundColor: '#FFF',
+    backgroundColor: T.card,
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -510,55 +583,50 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#1F2937' },
-  cardDate:  { fontSize: 12, color: '#6B7280' },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: T.ink },
+  cardDate:  { fontSize: 12, color: T.sub },
+  badge: { borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeText: { fontSize: 11, fontWeight: '700' },
 
-  /* Punch */
-  punchRow: {
+  /* Attendance */
+  attendanceBody: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 20,
   },
-  punchBox: {
+  punchInfo: {
     flex: 1,
-    alignItems: 'center',
-    gap: 4,
+    gap: 10,
   },
-  punchDivider: {
-    width: 1,
-    height: 80,
-    backgroundColor: '#E5E7EB',
-    marginHorizontal: 8,
+  punchTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   punchIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: T.bg,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
   },
-  punchEmoji:  { fontSize: 18 },
-  punchLabel:  { fontSize: 12, color: '#6B7280', fontWeight: '500' },
-  punchTime:   { fontSize: 20, fontWeight: '700', marginVertical: 2 },
-  badgeGreen: {
-    backgroundColor: '#D1FAE5',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  punchLabel: { fontSize: 10.5, color: T.faint, fontWeight: '700', letterSpacing: 0.5 },
+  punchTime:  { fontSize: 15, fontWeight: '700', color: T.ink, marginTop: 1 },
+  punchBtn: {
+    backgroundColor: T.primary,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+    minHeight: 40,
   },
-  badgeGreenText:  { color: '#065F46', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  badgeOrange: {
-    backgroundColor: '#FEF3C7',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  badgeOrangeText: { color: '#92400E', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  punchBtn: { backgroundColor: '#4F46E5', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, marginTop: 4, minWidth: 120, alignItems: 'center', justifyContent: 'center', minHeight: 34 },
-  punchBtnTx: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+  punchBtnOut: { backgroundColor: T.red.solid },
+  punchBtnDone: { backgroundColor: T.line },
+  punchBtnTx: { color: '#FFF', fontSize: 13, fontWeight: '700' },
 
   /* Section */
   section: { marginBottom: 16 },
@@ -576,28 +644,29 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     marginBottom: 12,
   },
-  seeAll: { fontSize: 12, color: '#4F46E5', fontWeight: '600' },
+  seeAll: { fontSize: 12, color: T.primary, fontWeight: '600' },
 
   /* Announcements + Holiday (dashboard cards) */
   annRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   annDivider: { borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  annPin: { fontSize: 16 },
-  annTitle: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
-  annBody: { fontSize: 12, color: '#6B7280', marginTop: 1 },
-  annEmpty: { fontSize: 13, color: '#9CA3AF', paddingVertical: 8, textAlign: 'center' },
+  annIconWrap: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' },
+  annIconWrapPinned: { backgroundColor: T.amber.bg },
+  annTitle: { fontSize: 14, fontWeight: '700', color: T.ink },
+  annBody: { fontSize: 12, color: T.sub, marginTop: 1 },
+  annEmpty: { fontSize: 13, color: T.faint, paddingVertical: 8, textAlign: 'center' },
   holidayCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFF',
+    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.card,
     borderRadius: 16, padding: 14, marginBottom: 16,
     shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   holidayChip: {
-    width: 46, height: 50, borderRadius: 12, borderWidth: 1.5, borderColor: '#4F46E5',
+    width: 46, height: 50, borderRadius: 12, borderWidth: 1.5, borderColor: T.primary,
     backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center',
   },
-  holidayChipDay: { fontSize: 18, fontWeight: '800', color: '#4F46E5' },
-  holidayChipMon: { fontSize: 9.5, fontWeight: '700', color: '#4F46E5', letterSpacing: 0.5 },
-  holidayLabel: { fontSize: 10.5, fontWeight: '700', color: '#9CA3AF', letterSpacing: 0.8 },
-  holidayName: { fontSize: 15, fontWeight: '700', color: '#1F2937', marginTop: 2 },
+  holidayChipDay: { fontSize: 18, fontWeight: '800', color: T.primary },
+  holidayChipMon: { fontSize: 9.5, fontWeight: '700', color: T.primary, letterSpacing: 0.5 },
+  holidayLabel: { fontSize: 10.5, fontWeight: '700', color: T.faint, letterSpacing: 0.8 },
+  holidayName: { fontSize: 15, fontWeight: '700', color: T.ink, marginTop: 2 },
 
   /* Overview Grid */
   overviewGrid: {
@@ -622,9 +691,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 10,
   },
-  overviewEmoji: { fontSize: 18 },
-  overviewLabel: { fontSize: 12, color: '#6B7280', marginBottom: 4 },
-  overviewValue: { fontSize: 20, fontWeight: '800', color: '#1F2937' },
+  overviewLabel: { fontSize: 12, color: T.sub, marginBottom: 4 },
+  overviewValue: { fontSize: 20, fontWeight: '800', color: T.ink },
 
   /* Quick Actions */
   quickRow: {
@@ -636,7 +704,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF',
+    backgroundColor: T.card,
     borderRadius: 12,
     paddingVertical: 12,
     gap: 6,
@@ -645,14 +713,13 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  quickEmoji: { fontSize: 16 },
   quickLabel: { fontSize: 13, fontWeight: '600', color: '#374151' },
 
   /* This Week */
   weekRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: '#FFF',
+    backgroundColor: T.card,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 8,
@@ -662,10 +729,10 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   dayCol: { alignItems: 'center', gap: 6 },
-  dayLabel: { fontSize: 11, fontWeight: '600', color: '#9CA3AF' },
-  dayLabelActive: { color: '#4F46E5', fontWeight: '700' },
-  dayDot: { width: 10, height: 10, borderRadius: 5 },
-  dotGreen:  { backgroundColor: '#10B981' },
-  dotBlue:   { backgroundColor: '#4F46E5' },
-  dotGray:   { backgroundColor: '#E5E7EB' },
+  dayLabel: { fontSize: 11, fontWeight: '600', color: T.faint },
+  dayLabelActive: { color: T.primary, fontWeight: '700' },
+  dayDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  dotGreen:  { backgroundColor: T.green.solid },
+  dotBlue:   { backgroundColor: T.primary },
+  dotGray:   { backgroundColor: T.line },
 });
