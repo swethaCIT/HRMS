@@ -33,6 +33,7 @@
     },
     "plugins": [
       "expo-dev-client",
+      "./plugins/withKeyDownGuard.js",
       [
         "expo-splash-screen",
         {
