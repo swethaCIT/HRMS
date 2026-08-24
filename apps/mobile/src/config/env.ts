@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 /* ════════════════════════════════════════════════════════
    API endpoint configuration.
 
@@ -8,6 +10,14 @@
    or from a signed release build (cleartext is disabled for non-debuggable
    builds by the RN gradle plugin).
    ════════════════════════════════════════════════════════ */
+
+/**
+ * The dev machine's LAN IP as seen by the Expo dev server itself (e.g.
+ * "192.168.1.10:8081"), so a physical device always talks to whatever host it
+ * already reached to load the JS bundle — instead of a hand-typed IP going
+ * stale every time the dev machine's network/DHCP lease changes.
+ */
+const PACKAGER_HOST = Constants.expoConfig?.hostUri?.split(':')?.[0];
 
 /**
  * ⚠️ SET THIS BEFORE SHIPPING A RELEASE BUILD.
@@ -25,10 +35,12 @@ export const PRODUCTION_API_BASE_URL = '';
 /**
  * Debug builds talk to a backend on the developer's machine, via the LAN IP so
  * this also works from a real device over Expo Go (10.0.2.2/localhost only
- * resolve on an emulator/simulator on the same host). Update this if the dev
- * machine's IP changes.
+ * resolve on an emulator/simulator on the same host). Derived from the Expo
+ * dev server's own host when available (PACKAGER_HOST), since that's always
+ * correct for whichever machine/network actually served the bundle; this
+ * fallback IP is only used if that lookup fails (e.g. a standalone build).
  */
-export const DEV_API_BASE_URL = 'http://192.168.0.7:3001/api/v1';
+export const DEV_API_BASE_URL = `http://${PACKAGER_HOST ?? '192.168.1.10'}:3001/api/v1`;
 
 export const API_BASE_URL = __DEV__ ? DEV_API_BASE_URL : PRODUCTION_API_BASE_URL;
 
