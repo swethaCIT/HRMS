@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 /* ════════════════════════════════════════════════════════
    API endpoint configuration.
 
@@ -25,14 +23,12 @@ import { Platform } from 'react-native';
 export const PRODUCTION_API_BASE_URL = '';
 
 /**
- * Debug builds talk to a backend on the developer's machine.
- * `10.0.2.2` is the Android emulator's alias for the host's localhost;
- * iOS simulators share the host's network stack, so `localhost` is correct there.
- * Override this when testing on a physical device on your LAN, e.g.
- * 'http://192.168.1.20:3000/api/v1'.
+ * Debug builds talk to a backend on the developer's machine, via the LAN IP so
+ * this also works from a real device over Expo Go (10.0.2.2/localhost only
+ * resolve on an emulator/simulator on the same host). Update this if the dev
+ * machine's IP changes.
  */
-export const DEV_API_BASE_URL =
-  Platform.OS === 'android' ? 'http://10.0.2.2:3000/api/v1' : 'http://localhost:3000/api/v1';
+export const DEV_API_BASE_URL = 'http://192.168.0.7:3001/api/v1';
 
 export const API_BASE_URL = __DEV__ ? DEV_API_BASE_URL : PRODUCTION_API_BASE_URL;
 
