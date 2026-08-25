@@ -24,6 +24,16 @@ export enum NotificationType {
   // OnboardNotifyService), via the same NotificationTemplate the invite uses.
   ONBOARD_SUBMITTED = 'onboard_submitted',
   ONBOARD_ROUTED = 'onboard_routed',
+  /**
+   * Expense reimbursement. Split into two types rather than one because the
+   * recipients differ and the mobile filter groups by type: EXPENSE_CLAIM
+   * covers the review conversation (raised, sent back, approved, rejected),
+   * while EXPENSE_PAID marks the money actually moving — the one a claimant
+   * looks for, and the one that must stay findable long after the decision
+   * notifications have been read and forgotten.
+   */
+  EXPENSE_CLAIM = 'expense_claim',
+  EXPENSE_PAID = 'expense_paid',
 }
 
 // Delivery status of the notification itself (email/push), independent of

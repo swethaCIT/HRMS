@@ -54,6 +54,18 @@ import { Document } from './documents/entities/document.entity';
 import { Regularization } from './regularizations/entities/regularization.entity';
 import { CalendarEvent } from './team-calendar/entities/calendar-event.entity';
 import { EventParticipant } from './team-calendar/entities/event-participant.entity';
+import {
+  ExpenseClaim,
+  ExpenseCategory,
+  ExpenseClaimStatus,
+  PayoutMethod,
+} from './expenses/entities/expense-claim.entity';
+import { ProjectFinanceMember } from './expenses/entities/project-finance-member.entity';
+import { ExpenseClaimAttachment } from './expenses/entities/expense-attachment.entity';
+import {
+  ExpenseClaimEvent,
+  ExpenseEventAction,
+} from './expenses/entities/expense-claim-event.entity';
 
 dotenv.config();
 
@@ -175,6 +187,46 @@ const PEOPLE: SeedPerson[] = [
       },
     ],
   },
+  // Two finance users, not one, because expense claims route to the finance
+  // team OF THE CLAIM'S PROJECT — with a single finance login there is no way
+  // to see (or demo) that Atlas claims do not reach the Insights reviewer.
+  {
+    email: 'finance.atlas@hrms.com',
+    role: UserRole.FINANCE,
+    employeeId: 'EMP005',
+    firstName: 'Kavya',
+    lastName: 'Reddy',
+    department: 'Finance',
+    designation: 'Project Finance Analyst',
+    notifications: [
+      {
+        title: 'New expense claim',
+        body: 'Rahul Verma raised EXP-1001 for ₹12,450.50 against Atlas Payments Platform.',
+        type: NotificationType.EXPENSE_CLAIM,
+      },
+      {
+        title: 'Reimbursement run due',
+        body: 'Approved claims for Atlas are pending transfer this week.',
+        type: NotificationType.INFO,
+      },
+    ],
+  },
+  {
+    email: 'finance.insights@hrms.com',
+    role: UserRole.FINANCE,
+    employeeId: 'EMP006',
+    firstName: 'Nikhil',
+    lastName: 'Rao',
+    department: 'Finance',
+    designation: 'Project Finance Analyst',
+    notifications: [
+      {
+        title: 'Quarter-end close',
+        body: 'Insights project spend needs reconciling before the 30th.',
+        type: NotificationType.INFO,
+      },
+    ],
+  },
 ];
 
 async function main() {
@@ -209,6 +261,10 @@ async function main() {
     ProjectActivity,
     CalendarEvent,
     EventParticipant,
+    ExpenseClaim,
+    ExpenseClaimAttachment,
+    ExpenseClaimEvent,
+    ProjectFinanceMember,
   ];
 
   const ds = url
@@ -1136,6 +1192,120 @@ async function main() {
     }
   } else {
     console.log('ℹ️  projects already seeded');
+  }
+
+  /* ── Expense reimbursement: project finance teams + one live claim ──
+     Runs OUTSIDE the projects block above, which is skipped once projects
+     exist. The roster is the routing table for every expense claim, so it has
+     to be reconciled on every seed run, not only on the run that happened to
+     create the projects. */
+  {
+    const financeMemberRepo = ds.getRepository(ProjectFinanceMember);
+    const claimRepo = ds.getRepository(ExpenseClaim);
+    const claimEventRepo = ds.getRepository(ExpenseClaimEvent);
+
+    // Each analyst owns exactly one project, which is what makes the scoping
+    // visible: sign in as finance.atlas and an Insights claim is not there.
+    const assignments: { projectKey: string; email: string }[] = [
+      { projectKey: 'ATLAS', email: 'finance.atlas@hrms.com' },
+      { projectKey: 'INSIG', email: 'finance.insights@hrms.com' },
+    ];
+
+    for (const a of assignments) {
+      const project = await projectRepo.findOne({
+        where: { key: a.projectKey },
+      });
+      const user = await userRepo.findOne({ where: { email: a.email } });
+      if (!project || !user) {
+        console.log(
+          `ℹ️  skipped finance assignment ${a.email} → ${a.projectKey} (missing project or user)`,
+        );
+        continue;
+      }
+      const existing = await financeMemberRepo.findOne({
+        where: { projectId: project.id, userId: user.id },
+      });
+      if (existing) {
+        console.log(`ℹ️  finance team for ${a.projectKey} already set`);
+        continue;
+      }
+      const emp = await employeeRepo.findOne({
+        where: { user: { id: user.id } },
+      });
+      await financeMemberRepo.save(
+        financeMemberRepo.create({
+          projectId: project.id,
+          projectName: project.name,
+          userId: user.id,
+          email: user.email,
+          name: emp ? `${emp.firstName} ${emp.lastName}` : user.email,
+          isPrimary: true,
+          addedByName: 'seed',
+        }),
+      );
+      console.log(`✅ finance team ${a.projectKey} → ${a.email}`);
+    }
+
+    // One submitted claim, so the finance inbox is not empty on first login.
+    // Amount is stored in integer paise (₹12,450.50), matching how every money
+    // figure in this module is computed.
+    if ((await claimRepo.count()) === 0) {
+      const project = await projectRepo.findOne({ where: { key: 'ATLAS' } });
+      const claimantUser = await userRepo.findOne({
+        where: { email: 'employee@hrms.com' },
+      });
+      const claimantEmp = claimantUser
+        ? await employeeRepo.findOne({ where: { user: { id: claimantUser.id } } })
+        : null;
+
+      if (project && claimantUser) {
+        const claim = await claimRepo.save(
+          claimRepo.create({
+            claimNo: 'EXP-1001',
+            raisedById: claimantUser.id,
+            employeeId: claimantEmp?.id ?? null,
+            raisedByName: claimantEmp
+              ? `${claimantEmp.firstName} ${claimantEmp.lastName}`
+              : claimantUser.email,
+            projectId: project.id,
+            projectName: project.name,
+            category: ExpenseCategory.TRAVEL,
+            title: 'Client visit — Chennai, 3 days',
+            description:
+              'Flights, hotel and local travel for the Atlas go-live review with the client.',
+            amountPaise: 1_245_050,
+            currency: 'INR',
+            expenseDate: '2026-08-14',
+            payoutMethod: PayoutMethod.BANK_TRANSFER,
+            bankAccountHolder: 'Rahul Verma',
+            bankName: 'HDFC Bank',
+            // Demo data, but still a real account-shaped value in a column the
+            // API only ever exposes through the audited payout endpoint.
+            bankAccountNumber: '502010012345678',
+            bankAccountLast4: '5678',
+            bankIfsc: 'HDFC0001234',
+            bankBranch: 'MG Road, Bengaluru',
+            status: ExpenseClaimStatus.SUBMITTED,
+          }),
+        );
+        await claimEventRepo.save(
+          claimEventRepo.create({
+            claimId: claim.id,
+            action: ExpenseEventAction.RAISED,
+            toStatus: ExpenseClaimStatus.SUBMITTED,
+            actorId: claimantUser.id,
+            actorName: claimantUser.email,
+            actorRole: claimantUser.role,
+            note: 'Claimed ₹12,450.50 for Client visit — Chennai, 3 days',
+          }),
+        );
+        console.log(
+          '✅ expense claim EXP-1001 (submitted, awaiting Atlas finance)',
+        );
+      }
+    } else {
+      console.log('ℹ️  expense claims already seeded');
+    }
   }
 
   await ds.destroy();

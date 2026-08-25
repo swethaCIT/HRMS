@@ -261,6 +261,10 @@ export default function HRDashboardScreen({ navigation }: any) {
               { e: '🕒', l: 'Timesheet',    go: 'Timesheet' },
               { e: '📝', l: 'Request',      go: 'CreateRequest' },
               { e: '🗓️', l: 'Team Calendar', go: 'TeamCalendar' },
+              // Self-serve: a manager or HR lead is out of pocket for a client
+              // trip as often as anyone, and their claim routes to the
+              // project's finance team like everybody else's.
+              { e: '🧾', l: 'Reimburse',    go: 'MyExpenses' },
             ].map((q) => (
               <TouchableOpacity key={q.l} style={st.quickChip} activeOpacity={0.85} onPress={() => navigation?.navigate(q.go)}>
                 <Text style={st.quickEmoji}>{q.e}</Text>

@@ -106,6 +106,11 @@ export default function AdminDashboardScreen({ navigation }: any) {
     { l: 'Team Calendar', sub: 'Meetings', icon: 'calendar', go: 'TeamCalendar', fg: T.purple.solid, bg: T.purple.bg },
     { l: 'Onboard Notify', sub: 'Pre-onboarding', icon: 'file-text', go: 'OnboardNotifyList', fg: T.primary, bg: '#EEF2FF' },
     { l: 'Employees', sub: 'Position & pay', icon: 'briefcase', go: 'EmployeeAdmin', fg: T.green.solid, bg: T.green.bg },
+    // Assigning a finance owner per project is admin-only, and a project with
+    // no owner sends its expense claims to every finance user — so this needs a
+    // visible entry point rather than living only in the API.
+    { l: 'Finance Teams', sub: 'Who pays claims', icon: 'credit-card', go: 'FinanceTeams', fg: T.purple.solid, bg: T.purple.bg },
+    { l: 'Reimbursements', sub: 'My claims', icon: 'credit-card', go: 'MyExpenses', fg: T.amber.solid, bg: T.amber.bg },
   ];
 
   return (

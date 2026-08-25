@@ -13,19 +13,30 @@ export function roleFromEmail(email: string): User['role'] {
   if (local.includes('admin')) return 'admin';
   if (local.includes('hr')) return 'hr';
   if (local.includes('manager') || local.includes('lead') || local.includes('head') || local.includes('mgr')) return 'manager';
+  if (local.includes('finance')) return 'finance';
   return 'employee';
 }
 
 export const MANAGER_ROLES: User['role'][] = ['admin', 'hr', 'manager'];
 export const isManagerRole = (role?: User['role']) => !!role && MANAGER_ROLES.includes(role);
 
-/** Which management experience a role gets. */
+/**
+ * Which management experience a role gets.
+ *
+ * `finance` deliberately returns null. Screens use `!!managementKind(role)` as
+ * their "can edit the board" test, and a finance analyst must not be able to
+ * move work items or manage a team roster — their remit is expense claims. Use
+ * `isFinanceRole` for the finance experience instead.
+ */
 export const managementKind = (role?: User['role']): 'admin' | 'hr' | 'manager' | null => {
   if (role === 'admin') return 'admin';
   if (role === 'hr') return 'hr';
   if (role === 'manager') return 'manager';
   return null;
 };
+
+/** Project finance — reviews and pays out expense claims, and nothing else. */
+export const isFinanceRole = (role?: User['role']) => role === 'finance';
 
 const defaultViewFor = (role?: User['role']): AuthState['viewMode'] =>
   isManagerRole(role) ? 'manager' : 'employee';
