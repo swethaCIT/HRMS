@@ -5,7 +5,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../store';
-import { isFinanceRole, managementKind, restoreSession } from '../store/slices/authSlice';
+import { managementKind, restoreSession } from '../store/slices/authSlice';
 import { registerPushToken, initPushListeners } from '../utils/pushNotifications';
 import { fetchNotifications } from '../store/slices/notificationsSlice';
 
@@ -39,11 +39,6 @@ import OnboardNotifyListScreen   from '../screens/hr/OnboardNotifyListScreen';
 import OnboardNotifyCreateScreen from '../screens/hr/OnboardNotifyCreateScreen';
 import OnboardNotifyDetailScreen from '../screens/hr/OnboardNotifyDetailScreen';
 
-import MyExpensesScreen    from '../screens/expenses/MyExpensesScreen';
-import RaiseExpenseScreen  from '../screens/expenses/RaiseExpenseScreen';
-import ExpenseDetailScreen from '../screens/expenses/ExpenseDetailScreen';
-import FinanceDashboardScreen   from '../screens/finance/FinanceDashboardScreen';
-import FinanceClaimReviewScreen from '../screens/finance/FinanceClaimReviewScreen';
 import FinanceTeamScreen        from '../screens/admin/FinanceTeamScreen';
 
 import AdminDashboardScreen  from '../screens/admin/AdminDashboardScreen';
@@ -98,8 +93,6 @@ const TAB_ICON: Record<string, IconName> = {
   Users: 'user',
   Profile: 'user',
   Claims: 'credit-card',
-  Expenses: 'credit-card',
-  Teams: 'users',
 };
 
 function TabIcon({ name, focused, badge }: { name: string; focused: boolean; badge?: number }) {
@@ -169,14 +162,6 @@ const LEAF_SCREENS: [string, React.ComponentType<any>][] = [
   ['CreateMeeting', MeetingFormScreen],
   ['EditMeeting', MeetingFormScreen],
   ['ParticipantPicker', ParticipantPickerScreen],
-  /* Expense reimbursement. The claimant-side screens are leaves on EVERY role's
-     tabs because anyone — employee, manager, HR, admin, finance — can be out of
-     pocket for a project trip. The finance review screen is a leaf too, so
-     tapping a claim from the queue keeps the bottom bar visible. */
-  ['MyExpenses', MyExpensesScreen],
-  ['RaiseExpense', RaiseExpenseScreen],
-  ['ExpenseDetail', ExpenseDetailScreen],
-  ['FinanceClaimReview', FinanceClaimReviewScreen],
   /* Admin: who reviews and pays each project's claims. */
   ['FinanceTeams', FinanceTeamScreen],
 ];
@@ -214,9 +199,6 @@ const HrHome     = makeTabStack(HRDashboardScreen);
 const HrRequests = makeTabStack(RequestsScreen);
 const HrPeople   = makeTabStack(PeopleScreen);
 const HrInsights = makeTabStack(HRInsightsScreen);
-
-const FinHome   = makeTabStack(FinanceDashboardScreen);
-const FinClaims = makeTabStack(MyExpensesScreen);
 
 const AdmHome      = makeTabStack(AdminDashboardScreen);
 const AdmUsers     = makeTabStack(UserManagementScreen);
@@ -302,22 +284,6 @@ function AdminTabs() {
   );
 }
 
-/* ── Finance tabs ──
- * Deliberately narrow: an expense queue, the analyst's own claims, and their
- * profile. Finance has no Team, People or Insights tab because the role holds no
- * people-ops access — it sees the money of the projects it owns and nothing
- * else. Project boards stay reachable as leaf screens, read-only, since
- * `managementKind('finance')` is null. */
-function FinanceTabs() {
-  return (
-    <Tab.Navigator screenOptions={({ route }) => ({ ...commonScreenOptions, tabBarIcon: ({ focused }) => <TabIcon name={route.name} focused={focused} /> })}>
-      <Tab.Screen name="Home"    component={FinHome} />
-      <Tab.Screen name="Claims"  component={FinClaims} />
-      <Tab.Screen name="Profile" component={CommonProfile} />
-    </Tab.Navigator>
-  );
-}
-
 export default function AppNavigator() {
   const dispatch = useDispatch<AppDispatch>();
   const { token, user, booting } = useSelector((state: RootState) => state.auth);
@@ -349,12 +315,13 @@ export default function AppNavigator() {
   // Each role gets ONE unified dashboard chosen purely by role — no employee/
   // manager view switching. Managers/HR/admin self-serve via leaf screens.
   const kind = managementKind(user?.role); // 'admin' | 'hr' | 'manager' | null
-  // Finance is tested first: `managementKind` returns null for it on purpose
-  // (that value gates board editing), so falling through would land a finance
-  // analyst in the employee app with no queue.
-  const MainTabs = isFinanceRole(user?.role)
-    ? FinanceTabs
-    : kind === 'admin'
+  // Finance needs no branch of its own: `managementKind` maps it to 'manager',
+  // so it gets the Manager shell and with it the unified Approvals inbox that
+  // actually decides claims. Board EDITING is gated separately by
+  // `canManageBoards`, which excludes finance — the tab shell and delivery
+  // authority are different questions.
+  const MainTabs =
+    kind === 'admin'
       ? AdminTabs
       : kind === 'hr'
         ? HRTabs
