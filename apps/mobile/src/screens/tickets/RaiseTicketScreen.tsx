@@ -31,7 +31,19 @@ export default function RaiseTicketScreen({ navigation }: any) {
   const [picker, setPicker] = useState<null | 'category' | 'subcategory' | 'notify'>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const canNext1 = !!dept && !!category && !!subCategory;
+  /**
+   * "HR › Payroll & Benefits › Reimbursement" is a real subcategory, and it is
+   * the wrong door. A ticket raised here lands in the generic queue with no
+   * policy check, no bill, no project finance routing and no settlement — so
+   * the claimant waits on an agent who cannot actually pay them.
+   *
+   * Rather than delete the subcategory (people search for that word, and
+   * finding nothing is worse), the form intercepts it and offers the claim
+   * flow. Advancing is blocked, because a ticket filed here is a dead end.
+   */
+  const isReimbursement = subCategory === 'Reimbursement';
+
+  const canNext1 = !!dept && !!category && !!subCategory && !isReimbursement;
   const canNext2 = subject.trim().length > 0 && description.trim().length > 0;
 
   /* selecting a new department resets the cascade */
@@ -157,6 +169,25 @@ export default function RaiseTicketScreen({ navigation }: any) {
                 </Text>
                 <Text style={s.dropdownArrow}>▾</Text>
               </TouchableOpacity>
+
+              {isReimbursement && (
+                <View style={s.redirectCard}>
+                  <Text style={s.redirectTitle}>🧾  Claim it instead</Text>
+                  <Text style={s.redirectBody}>
+                    Money you spent for the company is refunded through Claims, not a
+                    ticket. There you attach the bill, pick the project it belongs to,
+                    and your project’s finance team approves and transfers it — with the
+                    payment reference recorded so you can chase it.
+                  </Text>
+                  <TouchableOpacity
+                    style={s.redirectBtn}
+                    activeOpacity={0.85}
+                    onPress={() => navigation?.replace?.('Claims') ?? navigation?.navigate('Claims')}
+                  >
+                    <Text style={s.redirectBtnText}>Go to Claims  →</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {/* Work Mode */}
               <Text style={s.label}>WORK MODE</Text>
@@ -531,6 +562,19 @@ const s = StyleSheet.create({
   chipAvatarText: { color: '#FFF', fontSize: 9, fontWeight: '700' },
   chipName:       { fontSize: 12, color: '#3730A3', fontWeight: '600' },
   chipX:          { fontSize: 12, color: '#6B7280', paddingHorizontal: 2 },
+
+  /* reimbursement redirect */
+  redirectCard: {
+    backgroundColor: '#ECFDF5', borderRadius: 12, padding: 14, marginTop: 12,
+    borderWidth: 1, borderColor: '#A7F3D0', gap: 8,
+  },
+  redirectTitle: { fontSize: 14, fontWeight: '800', color: '#065F46' },
+  redirectBody: { fontSize: 12, color: '#047857', lineHeight: 18 },
+  redirectBtn: {
+    backgroundColor: '#059669', borderRadius: 10, paddingVertical: 12,
+    alignItems: 'center', marginTop: 4,
+  },
+  redirectBtnText: { color: '#FFF', fontSize: 14, fontWeight: '700' },
 
   /* step 2 inputs */
   input: {

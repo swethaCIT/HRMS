@@ -147,6 +147,25 @@ export default function TicketsScreen({ navigation }: any) {
 
       {/* ── Ticket list ── */}
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 96, paddingTop: 8 }}>
+        {/* Reimbursement is not a ticket — it has its own flow, with the bill,
+            the project it belongs to, and a finance approval that actually
+            moves money. Signposted here because "raise a ticket" is most
+            people's first instinct for anything they want from the company. */}
+        <TouchableOpacity
+          style={s.claimsCard}
+          activeOpacity={0.85}
+          onPress={() => navigation?.navigate('Claims')}
+        >
+          <Text style={s.claimsIcon}>🧾</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.claimsTitle}>Claiming an expense?</Text>
+            <Text style={s.claimsBody}>
+              Trips, hotels, equipment you paid for — refunded through Claims.
+            </Text>
+          </View>
+          <Text style={s.claimsChevron}>›</Text>
+        </TouchableOpacity>
+
         {offline && (
           <View style={s.offline}>
             <View style={s.offlineDot} />
@@ -268,6 +287,18 @@ const s = StyleSheet.create({
   offline: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginHorizontal: 16, marginBottom: 12, marginTop: 8 },
   offlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#F59E0B' },
   offlineTx: { fontSize: 12, color: '#B45309', fontWeight: '600' },
+
+  /* claims signpost */
+  claimsCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#ECFDF5', borderRadius: 12, padding: 14,
+    marginHorizontal: 16, marginTop: 8, marginBottom: 4,
+    borderWidth: 1, borderColor: '#A7F3D0',
+  },
+  claimsIcon: { fontSize: 22 },
+  claimsTitle: { fontSize: 14, fontWeight: '700', color: '#065F46' },
+  claimsBody: { fontSize: 12, color: '#047857', marginTop: 2, lineHeight: 17 },
+  claimsChevron: { fontSize: 22, color: '#059669', fontWeight: '700' },
 
   /* card */
   card: {
