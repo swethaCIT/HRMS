@@ -54,18 +54,7 @@ import { Document } from './documents/entities/document.entity';
 import { Regularization } from './regularizations/entities/regularization.entity';
 import { CalendarEvent } from './team-calendar/entities/calendar-event.entity';
 import { EventParticipant } from './team-calendar/entities/event-participant.entity';
-import {
-  ExpenseClaim,
-  ExpenseCategory,
-  ExpenseClaimStatus,
-  PayoutMethod,
-} from './expenses/entities/expense-claim.entity';
-import { ProjectFinanceMember } from './expenses/entities/project-finance-member.entity';
-import { ExpenseClaimAttachment } from './expenses/entities/expense-attachment.entity';
-import {
-  ExpenseClaimEvent,
-  ExpenseEventAction,
-} from './expenses/entities/expense-claim-event.entity';
+import { ProjectFinanceMember } from './claims/entities/project-finance-member.entity';
 
 dotenv.config();
 
@@ -261,9 +250,6 @@ async function main() {
     ProjectActivity,
     CalendarEvent,
     EventParticipant,
-    ExpenseClaim,
-    ExpenseClaimAttachment,
-    ExpenseClaimEvent,
     ProjectFinanceMember,
   ];
 
@@ -1194,18 +1180,20 @@ async function main() {
     console.log('ℹ️  projects already seeded');
   }
 
-  /* ── Expense reimbursement: project finance teams + one live claim ──
-     Runs OUTSIDE the projects block above, which is skipped once projects
-     exist. The roster is the routing table for every expense claim, so it has
-     to be reconciled on every seed run, not only on the run that happened to
-     create the projects. */
+  /* ── Project finance teams ──
+     The routing table for claims: a claim booked to a project is decided by the
+     finance analyst who owns that project (see ApprovalRoutingService's
+     PROJECT_FINANCE_TEAM step). Runs OUTSIDE the projects block above, which is
+     skipped once projects exist, so the roster is reconciled on every run
+     rather than only on the run that created the projects.
+
+     Claims themselves are seeded by seed-claims.ts, which also seeds the
+     categories, policies and workflows they depend on. */
   {
     const financeMemberRepo = ds.getRepository(ProjectFinanceMember);
-    const claimRepo = ds.getRepository(ExpenseClaim);
-    const claimEventRepo = ds.getRepository(ExpenseClaimEvent);
 
     // Each analyst owns exactly one project, which is what makes the scoping
-    // visible: sign in as finance.atlas and an Insights claim is not there.
+    // visible: sign in as finance.atlas and an Insights claim is not theirs.
     const assignments: { projectKey: string; email: string }[] = [
       { projectKey: 'ATLAS', email: 'finance.atlas@hrms.com' },
       { projectKey: 'INSIG', email: 'finance.insights@hrms.com' },
@@ -1218,7 +1206,7 @@ async function main() {
       const user = await userRepo.findOne({ where: { email: a.email } });
       if (!project || !user) {
         console.log(
-          `ℹ️  skipped finance assignment ${a.email} → ${a.projectKey} (missing project or user)`,
+          `\u2139\ufe0f  skipped finance assignment ${a.email} \u2192 ${a.projectKey} (missing project or user)`,
         );
         continue;
       }
@@ -1226,7 +1214,7 @@ async function main() {
         where: { projectId: project.id, userId: user.id },
       });
       if (existing) {
-        console.log(`ℹ️  finance team for ${a.projectKey} already set`);
+        console.log(`\u2139\ufe0f  finance team for ${a.projectKey} already set`);
         continue;
       }
       const emp = await employeeRepo.findOne({
@@ -1243,68 +1231,7 @@ async function main() {
           addedByName: 'seed',
         }),
       );
-      console.log(`✅ finance team ${a.projectKey} → ${a.email}`);
-    }
-
-    // One submitted claim, so the finance inbox is not empty on first login.
-    // Amount is stored in integer paise (₹12,450.50), matching how every money
-    // figure in this module is computed.
-    if ((await claimRepo.count()) === 0) {
-      const project = await projectRepo.findOne({ where: { key: 'ATLAS' } });
-      const claimantUser = await userRepo.findOne({
-        where: { email: 'employee@hrms.com' },
-      });
-      const claimantEmp = claimantUser
-        ? await employeeRepo.findOne({ where: { user: { id: claimantUser.id } } })
-        : null;
-
-      if (project && claimantUser) {
-        const claim = await claimRepo.save(
-          claimRepo.create({
-            claimNo: 'EXP-1001',
-            raisedById: claimantUser.id,
-            employeeId: claimantEmp?.id ?? null,
-            raisedByName: claimantEmp
-              ? `${claimantEmp.firstName} ${claimantEmp.lastName}`
-              : claimantUser.email,
-            projectId: project.id,
-            projectName: project.name,
-            category: ExpenseCategory.TRAVEL,
-            title: 'Client visit — Chennai, 3 days',
-            description:
-              'Flights, hotel and local travel for the Atlas go-live review with the client.',
-            amountPaise: 1_245_050,
-            currency: 'INR',
-            expenseDate: '2026-08-14',
-            payoutMethod: PayoutMethod.BANK_TRANSFER,
-            bankAccountHolder: 'Rahul Verma',
-            bankName: 'HDFC Bank',
-            // Demo data, but still a real account-shaped value in a column the
-            // API only ever exposes through the audited payout endpoint.
-            bankAccountNumber: '502010012345678',
-            bankAccountLast4: '5678',
-            bankIfsc: 'HDFC0001234',
-            bankBranch: 'MG Road, Bengaluru',
-            status: ExpenseClaimStatus.SUBMITTED,
-          }),
-        );
-        await claimEventRepo.save(
-          claimEventRepo.create({
-            claimId: claim.id,
-            action: ExpenseEventAction.RAISED,
-            toStatus: ExpenseClaimStatus.SUBMITTED,
-            actorId: claimantUser.id,
-            actorName: claimantUser.email,
-            actorRole: claimantUser.role,
-            note: 'Claimed ₹12,450.50 for Client visit — Chennai, 3 days',
-          }),
-        );
-        console.log(
-          '✅ expense claim EXP-1001 (submitted, awaiting Atlas finance)',
-        );
-      }
-    } else {
-      console.log('ℹ️  expense claims already seeded');
+      console.log(`\u2705 finance team ${a.projectKey} \u2192 ${a.email}`);
     }
   }
 

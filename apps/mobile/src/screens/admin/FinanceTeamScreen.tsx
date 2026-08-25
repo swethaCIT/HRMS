@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
   Alert, ActivityIndicator, Modal,
 } from 'react-native';
-import { financeTeamApi, projectApi } from '../../services/api';
+import { claimFinanceTeamApi, projectApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 interface FinanceUser {
@@ -20,13 +20,13 @@ interface Member {
 }
 
 /**
- * Admin: who reviews and pays each project's expense claims.
+ * Admin: which finance analyst owns each project's claims.
  *
- * This screen exists because an unassigned project is a real operational hole
- * rather than a cosmetic gap — its claims fall back to every finance user, so
- * nobody owns them and nobody is chased when they sit. Projects with no team
- * are therefore listed first and flagged, not sorted alphabetically with
- * everything else.
+ * This is the roster that PROJECT_FINANCE_TEAM approval steps resolve against,
+ * so it is not cosmetic: a project with nobody assigned falls back to the whole
+ * finance role pool, which means nobody owns its claims and nobody is chased
+ * when they sit. Unassigned projects are therefore listed first and flagged
+ * rather than sorted alphabetically with everything else.
  */
 export default function FinanceTeamScreen({ navigation }: any) {
   const [projects, setProjects] = useState<{ id: string; name: string; key?: string }[]>([]);
@@ -40,7 +40,7 @@ export default function FinanceTeamScreen({ navigation }: any) {
     try {
       const [p, u] = await Promise.all([
         projectApi.list(),
-        financeTeamApi.financeUsers().catch(() => ({ data: [] })),
+        claimFinanceTeamApi.financeUsers().catch(() => ({ data: [] })),
       ]);
       const rows = Array.isArray(p.data) ? p.data : [];
       setProjects(rows);
@@ -52,7 +52,7 @@ export default function FinanceTeamScreen({ navigation }: any) {
       const entries = await Promise.all(
         rows.map(async (proj: any) => {
           try {
-            const { data } = await financeTeamApi.forProject(proj.id);
+            const { data } = await claimFinanceTeamApi.forProject(proj.id);
             return [proj.id, Array.isArray(data) ? data : []] as const;
           } catch {
             return [proj.id, []] as const;
@@ -72,7 +72,7 @@ export default function FinanceTeamScreen({ navigation }: any) {
   const assign = async (projectId: string, userId: string, isPrimary: boolean) => {
     try {
       setBusy(true);
-      await financeTeamApi.add(projectId, userId, isPrimary);
+      await claimFinanceTeamApi.add(projectId, userId, isPrimary);
       setPicking(null);
       await load();
     } catch (err) {
@@ -85,7 +85,7 @@ export default function FinanceTeamScreen({ navigation }: any) {
   const unassign = (projectId: string, m: Member) => {
     Alert.alert(
       `Remove ${m.name ?? m.email}?`,
-      'They will stop seeing this project’s claims. If nobody is left, its claims go to every finance user.',
+      'They will stop owning this project’s claims. If nobody is left, its claims fall back to the whole finance pool.',
       [
         { text: 'Keep', style: 'cancel' },
         {
@@ -94,7 +94,7 @@ export default function FinanceTeamScreen({ navigation }: any) {
           onPress: async () => {
             try {
               setBusy(true);
-              await financeTeamApi.remove(projectId, m.userId);
+              await claimFinanceTeamApi.remove(projectId, m.userId);
               await load();
             } catch (err) {
               Alert.alert('Could not remove', getErrorMessage(err));

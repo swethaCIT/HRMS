@@ -111,7 +111,7 @@ async function resolveContext() {
     const fin = await http('GET', '/auth/me', { token: tokens.finance });
     vars.financeUserId = fin.body?.user?.id;
   } catch {
-    console.warn('  ! finance.atlas@hrms.com could not sign in — expense cases will be skipped');
+    console.warn('  ! finance.atlas@hrms.com could not sign in — claim finance-team cases will be skipped');
   }
 
   const me = await http('GET', '/auth/me', { token: tokens.employee });

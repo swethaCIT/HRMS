@@ -247,92 +247,6 @@ export const regularizationApi = {
   reject: (id: string, reason?: string) => api.patch(`/regularizations/${id}/reject`, { reason }),
 };
 
-/* ── Expense reimbursement ── */
-
-/**
- * Claims are raised by anyone and reviewed by the finance team of the claim's
- * project. Amounts go OUT in rupees (`amount`) because that is what the
- * claimant types off the bill, and come BACK in `amountPaise` — the server
- * keeps money as integer paise so totals never accumulate float dust.
- */
-export const expenseApi = {
-  create: (data: {
-    projectId: string;
-    category: string;
-    title: string;
-    description?: string;
-    amount: number;
-    expenseDate: string;
-    payoutMethod: 'bank_transfer' | 'upi';
-    bankAccountHolder?: string;
-    bankName?: string;
-    bankAccountNumber?: string;
-    bankIfsc?: string;
-    bankBranch?: string;
-    upiId?: string;
-  }) => api.post('/expense-claims', data),
-
-  getMine: () => api.get('/expense-claims/mine'),
-  getOne: (id: string) => api.get(`/expense-claims/${id}`),
-  history: (id: string) => api.get(`/expense-claims/${id}/history`),
-  attachments: (id: string) => api.get(`/expense-claims/${id}/attachments`),
-
-  /** Finance/admin queue, optionally narrowed to one status. */
-  inbox: (status?: string) =>
-    api.get('/expense-claims/inbox', { params: status ? { status } : undefined }),
-  summary: () => api.get('/expense-claims/summary'),
-
-  /**
-   * Attach a bill or bank statement.
-   *
-   * The Content-Type header is set explicitly rather than left to axios: in
-   * React Native the FormData boundary is not filled in automatically the way
-   * it is in a browser, and without it the server parses no file at all.
-   */
-  upload: (
-    id: string,
-    file: { uri: string; name: string; type: string },
-    kind: 'bill' | 'bank_statement' | 'other',
-  ) => {
-    const form = new FormData();
-    form.append('file', file as any);
-    form.append('kind', kind);
-    return api.post(`/expense-claims/${id}/attachments`, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      // A photographed bill is far larger than a JSON payload, and the default
-      // 10s client timeout aborts the upload mid-flight on a phone network.
-      timeout: 60000,
-    });
-  },
-
-  /** Omit `approvedAmount` to sanction the full claim. A cut REQUIRES a note. */
-  approve: (id: string, body?: { approvedAmount?: number; note?: string }) =>
-    api.patch(`/expense-claims/${id}/approve`, body ?? {}),
-  reject: (id: string, note: string) =>
-    api.patch(`/expense-claims/${id}/reject`, { note }),
-  requestInfo: (id: string, note: string) =>
-    api.patch(`/expense-claims/${id}/request-info`, { note }),
-  markPaid: (id: string, paymentReference: string, note?: string) =>
-    api.patch(`/expense-claims/${id}/mark-paid`, { paymentReference, note }),
-  cancel: (id: string, note?: string) =>
-    api.patch(`/expense-claims/${id}/cancel`, { note }),
-
-  /** Full bank details for an approved claim. Finance/admin; the read is audited. */
-  payoutDetails: (id: string) => api.get(`/expense-claims/${id}/payout-details`),
-};
-
-/** Who reviews which project's claims. Admin assigns; finance can read. */
-export const financeTeamApi = {
-  financeUsers: () => api.get('/expense-finance-team/users'),
-  forProject: (projectId: string) =>
-    api.get(`/expense-finance-team/project/${projectId}`),
-  mine: () => api.get('/expense-finance-team/mine'),
-  add: (projectId: string, userId: string, isPrimary?: boolean) =>
-    api.post(`/expense-finance-team/project/${projectId}`, { userId, isPrimary }),
-  remove: (projectId: string, userId: string) =>
-    api.delete(`/expense-finance-team/project/${projectId}/user/${userId}`),
-};
-
 export const requestApi = {
   getAll: () => api.get('/requests'),
   getMine: () => api.get('/requests/mine'),
@@ -415,6 +329,21 @@ export const calendarApi = {
 // Claims & Expense Reimbursement
 export const claimCategoryApi = {
   list: () => api.get('/claim-categories'),
+};
+
+/**
+ * Who owns which project's claims — the roster PROJECT_FINANCE_TEAM approval
+ * steps resolve against. Writes are admin-only server-side.
+ */
+export const claimFinanceTeamApi = {
+  financeUsers: () => api.get('/claim-finance-teams/users'),
+  forProject: (projectId: string) =>
+    api.get(`/claim-finance-teams/project/${projectId}`),
+  mine: () => api.get('/claim-finance-teams/mine'),
+  add: (projectId: string, userId: string, isPrimary?: boolean) =>
+    api.post(`/claim-finance-teams/project/${projectId}`, { userId, isPrimary }),
+  remove: (projectId: string, userId: string) =>
+    api.delete(`/claim-finance-teams/project/${projectId}/user/${userId}`),
 };
 
 export const claimApi = {

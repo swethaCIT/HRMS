@@ -32,14 +32,20 @@ const CATEGORIES: { key: Category; label: string }[] = [
  * a different timescale — and a claimant hunting for "did they pay me yet"
  * should not have to scroll past every payslip notice to find it.
  */
-const EXPENSE_TYPES = new Set(['expense_claim', 'expense_paid']);
+/**
+ * `claim` is the live type; `expense_claim`/`expense_paid` are from the retired
+ * expense module and are kept here only so notifications already sitting in
+ * someone's inbox still land in the right filter instead of falling through to
+ * "Other". Postgres cannot drop an enum value, so those rows persist.
+ */
+const CLAIM_TYPES = new Set(['claim', 'expense_claim', 'expense_paid']);
 
 function categoryOf(type: string): Category {
   if (type === 'leave' || type === 'approval') return 'leave';
   if (CALENDAR_TYPES.has(type)) return 'calendar';
   if (type === 'work_item') return 'work_item';
   if (type === 'payroll') return 'payroll';
-  if (EXPENSE_TYPES.has(type)) return 'expense';
+  if (CLAIM_TYPES.has(type)) return 'expense';
   return 'other';
 }
 
@@ -62,8 +68,10 @@ function targetRoute(
   // notification carries a claimId in its push payload, but the in-app row does
   // not have a column for it, so routing to the right queue is the honest
   // answer. Finance goes to their review queue, everyone else to their claims.
-  if (EXPENSE_TYPES.has(n.type)) {
-    return { route: role === 'finance' ? 'Home' : 'MyExpenses' };
+  // Finance decides claims from the Approvals inbox; everyone else views their
+  // own from the Claims screen.
+  if (CLAIM_TYPES.has(n.type)) {
+    return { route: role === 'finance' ? 'Approvals' : 'Claims' };
   }
 
   const type = n.type;
@@ -100,6 +108,7 @@ const TYPE_META: Record<string, { icon: string; bg: string }> = {
   calendar_update:   { icon: '🗓️', bg: '#EEF2FF' },
   calendar_cancel:   { icon: '🗓️', bg: '#FEE2E2' },
   calendar_reminder: { icon: '⏰', bg: '#FEF3C7' },
+  claim:             { icon: '🧾', bg: '#ECFDF5' },
   expense_claim:     { icon: '🧾', bg: '#ECFDF5' },
   // Green-tinted and money-marked: "you have been paid" is the one
   // reimbursement notification a claimant scans the list looking for.
