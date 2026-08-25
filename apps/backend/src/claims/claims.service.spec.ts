@@ -138,6 +138,10 @@ function baseClaim(overrides: Partial<Claim> = {}): Claim {
     id: 'claim-1',
     employeeId: 'emp-1',
     categoryId: 'cat-1',
+    // Null by default: these fixtures assert the ROLE-POOL routing that applies
+    // when a claim is not booked to a project. The project-routing cases set it
+    // explicitly (see project-finance-team.service.spec.ts).
+    projectId: null,
     policyId: 'policy-1',
     policyVersion: 1,
     claimedAmount: '9000.00',

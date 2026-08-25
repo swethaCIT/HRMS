@@ -289,6 +289,7 @@ export class ClaimsService {
     const claim = this.claimRepo.create({
       employeeId,
       categoryId: dto.categoryId,
+      projectId: dto.projectId ?? null,
       claimedAmount: dto.claimedAmount.toFixed(2),
       currency,
       baseCurrency: BASE_CURRENCY,
@@ -314,6 +315,7 @@ export class ClaimsService {
       throw new BadRequestException('Only draft claims can be edited.');
 
     if (dto.categoryId !== undefined) claim.categoryId = dto.categoryId;
+    if (dto.projectId !== undefined) claim.projectId = dto.projectId;
     if (dto.claimedAmount !== undefined)
       claim.claimedAmount = dto.claimedAmount.toFixed(2);
     if (dto.expenseDate !== undefined)
@@ -476,6 +478,7 @@ export class ClaimsService {
       const resolved = await this.approvalRouting.resolve(
         firstStep,
         employeeId,
+        { projectId: claim.projectId },
       );
       await approvalRepo.save(
         approvalRepo.create({
@@ -787,6 +790,7 @@ export class ClaimsService {
             const resolved = await this.approvalRouting.resolve(
               nextStep,
               claim.employeeId,
+              { projectId: claim.projectId },
             );
             await approvalRepo.save(
               approvalRepo.create({
@@ -1013,6 +1017,7 @@ export class ClaimsService {
       const resolved = await this.approvalRouting.resolve(
         stepConfig,
         employeeId,
+        { projectId: claim.projectId },
       );
       await approvalRepo.save(
         approvalRepo.create({

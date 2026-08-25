@@ -16,6 +16,20 @@ export class CreateClaimDto {
   @IsNotEmpty()
   categoryId: string;
 
+  /**
+   * Optional because not every claim belongs to a project — a health top-up or
+   * a relocation allowance belongs to a person. When it IS set, it decides who
+   * approves: PROJECT_FINANCE_TEAM steps route through the project's finance
+   * roster instead of the flat finance role pool.
+   */
+  @ApiPropertyOptional({
+    description:
+      'Project whose budget bears the cost. Set it for project expenses so the claim reaches that project’s finance owner.',
+  })
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
   @ApiProperty()
   @IsNumber()
   @Min(0.01)

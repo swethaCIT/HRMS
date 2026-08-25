@@ -104,6 +104,14 @@ export enum ApproverType {
   FINANCE = 'FINANCE',
   PAYROLL = 'PAYROLL',
   PROJECT_MANAGER = 'PROJECT_MANAGER',
+  /**
+   * The finance owner of the project the claim is booked against — resolved
+   * through `project_finance_members`, which is the per-project
+   * approver-of-record this HRMS previously lacked. Unlike FINANCE (any holder
+   * of the role, picked by creation order) this routes to the analyst who
+   * actually carries that project's spend.
+   */
+  PROJECT_FINANCE_TEAM = 'PROJECT_FINANCE_TEAM',
   SPECIFIC_USER = 'SPECIFIC_USER',
   ROLE_BASED = 'ROLE_BASED',
   ADMIN = 'ADMIN',

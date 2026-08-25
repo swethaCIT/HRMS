@@ -18,6 +18,10 @@ import { ApproverType } from './entities/claim.enums';
  * (which previously happened and would misrepresent who actually approved),
  * workflow configuration explicitly rejects them until real resolution
  * exists.
+ *
+ * PROJECT_FINANCE_TEAM is deliberately NOT in that set: it does have a
+ * resolvable approver-of-record (`project_finance_members`), which is exactly
+ * the "real resolution" this comment was waiting for.
  */
 const UNSUPPORTED_APPROVER_TYPES = new Set([
   ApproverType.DEPARTMENT_MANAGER,

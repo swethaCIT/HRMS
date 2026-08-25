@@ -15,6 +15,13 @@ export class UpdateClaimDraftDto {
   @IsString()
   categoryId?: string;
 
+  /** Editable while the claim is a draft — booking it to the wrong project is
+   *  an easy mistake, and after submission it would change who approves. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()

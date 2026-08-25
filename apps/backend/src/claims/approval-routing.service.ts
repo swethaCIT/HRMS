@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Employee } from '../employees/entities/employee.entity';
 import { User, UserRole } from '../users/entities/user.entity';
+import { ProjectFinanceTeamService } from './project-finance-team.service';
 import {
   ApprovalWorkflowStepConfig,
   ApproverType,
@@ -11,6 +12,17 @@ import {
 export interface ResolvedApprover {
   approverId: string | null;
   isAdminEscalation: boolean;
+}
+
+/**
+ * What the claim itself contributes to routing, beyond who raised it.
+ *
+ * Optional so every existing call site keeps working unchanged: a step that
+ * does not care about the project resolves exactly as before.
+ */
+export interface RoutingContext {
+  /** The project the claim is booked against, when it has one. */
+  projectId?: string | null;
 }
 
 /**
@@ -28,6 +40,13 @@ export interface ResolvedApprover {
  *
  * Resolution is a fixed 3-tier lookup (primary target -> role-pool fallback
  * -> Admin) so it can never loop.
+ *
+ * PROJECT_FINANCE_TEAM is the one approver type with a per-project
+ * approver-of-record: `project_finance_members` records which finance analyst
+ * carries which project's spend, so a claim reaches the analyst who owns that
+ * project rather than whichever holder of the finance role happens to sort
+ * first. It still falls through the same two tiers when a project has no
+ * roster, so it cannot strand a claim.
  */
 @Injectable()
 export class ApprovalRoutingService {
@@ -36,11 +55,13 @@ export class ApprovalRoutingService {
     private readonly employeeRepo: Repository<Employee>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    private readonly financeTeam: ProjectFinanceTeamService,
   ) {}
 
   async resolve(
     step: ApprovalWorkflowStepConfig,
     claimantEmployeeId: string,
+    context: RoutingContext = {},
   ): Promise<ResolvedApprover> {
     const claimant = await this.employeeRepo.findOne({
       where: { id: claimantEmployeeId },
@@ -48,7 +69,7 @@ export class ApprovalRoutingService {
     });
     const claimantUserId = claimant?.user?.id;
 
-    const primary = await this.primaryCandidate(step, claimant);
+    const primary = await this.primaryCandidate(step, claimant, context);
     if (primary && primary !== claimantUserId) {
       return { approverId: primary, isAdminEscalation: false };
     }
@@ -74,10 +95,19 @@ export class ApprovalRoutingService {
   private async primaryCandidate(
     step: ApprovalWorkflowStepConfig,
     claimant: Employee | null,
+    context: RoutingContext,
   ): Promise<string | null> {
     switch (step.approverType) {
       case ApproverType.REPORTING_MANAGER:
         return this.resolveManagerUserId(claimant);
+      case ApproverType.PROJECT_FINANCE_TEAM:
+        // The project's own approver-of-record. Null when the project has no
+        // roster (or none of it is active), which drops through to the FINANCE
+        // role pool below rather than stranding the claim.
+        return this.financeTeam.approverFor(
+          context.projectId,
+          claimant?.user?.id,
+        );
       case ApproverType.DEPARTMENT_MANAGER:
       case ApproverType.PROJECT_MANAGER:
         // Not resolvable — this HRMS has no department-head or per-project
@@ -91,8 +121,20 @@ export class ApprovalRoutingService {
         return step.specificUserId ?? null;
       case ApproverType.ADMIN:
         return null; // resolved via the Admin fallback below regardless
+      case ApproverType.FINANCE: {
+        // A plain FINANCE step prefers the project's owner when the claim has
+        // one. Picking the first finance user by creation date is arbitrary the
+        // moment there is more than one analyst, and it is arbitrary in a way
+        // nobody notices until a claim is approved by someone who does not
+        // carry that project's budget.
+        const owner = await this.financeTeam.approverFor(
+          context.projectId,
+          claimant?.user?.id,
+        );
+        if (owner) return owner;
+        return this.firstNonClaimantWithRole(step.role, claimant?.user?.id);
+      }
       case ApproverType.HR:
-      case ApproverType.FINANCE:
       case ApproverType.PAYROLL:
       case ApproverType.ROLE_BASED:
         return this.firstNonClaimantWithRole(step.role, claimant?.user?.id);
@@ -108,6 +150,11 @@ export class ApprovalRoutingService {
       case ApproverType.DEPARTMENT_MANAGER:
       case ApproverType.PROJECT_MANAGER:
         return undefined; // no safe fallback pool — straight to Admin escalation
+      case ApproverType.PROJECT_FINANCE_TEAM:
+        // An unrostered project is a configuration gap, not a reason to send a
+        // reimbursement to Admin: any finance user can still act, and that is a
+        // far better default than escalating every claim on a new project.
+        return step.role ?? UserRole.FINANCE;
       default:
         return step.role;
     }

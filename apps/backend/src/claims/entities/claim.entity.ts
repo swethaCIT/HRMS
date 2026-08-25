@@ -33,6 +33,20 @@ export class Claim {
   @Column()
   categoryId: string;
 
+  /**
+   * The project whose budget bears this cost. A real column, not a key inside
+   * `fields`, because it decides WHO APPROVES: PROJECT_FINANCE_TEAM steps route
+   * through `project_finance_members` on this value. Routing cannot depend on a
+   * free-form jsonb key that a policy's `requiredFields` may or may not ask for.
+   *
+   * Nullable: benefit and compensation claims (a health top-up, a relocation
+   * allowance) belong to a person rather than a project, and forcing one would
+   * mean inventing a project for them. Those simply route by role as before.
+   */
+  @Index()
+  @Column({ nullable: true })
+  projectId: string | null;
+
   /** Locked at submission; null while still DRAFT (drafts do not lock a policy). */
   @Column({ nullable: true })
   policyId: string | null;

@@ -20,6 +20,26 @@ function makeRepos(employees: any[], users: any[]) {
   return { employeeRepo, userRepo };
 }
 
+/**
+ * A project finance roster. Empty by default, which is what keeps every
+ * pre-existing case in this file meaningful: with no roster, PROJECT_FINANCE_TEAM
+ * and FINANCE both fall through to the role pool exactly as they did before
+ * per-project ownership existed.
+ */
+function makeFinanceTeam(roster: Record<string, string[]> = {}) {
+  return {
+    approverFor: jest.fn(
+      async (projectId?: string | null, excludeUserId?: string) => {
+        if (!projectId) return null;
+        const owners = (roster[projectId] ?? []).filter(
+          (id) => id !== excludeUserId,
+        );
+        return owners[0] ?? null;
+      },
+    ),
+  };
+}
+
 describe('ApprovalRoutingService', () => {
   it("resolves REPORTING_MANAGER to the claimant's manager, and never to the claimant", async () => {
     const employees = [
@@ -33,6 +53,7 @@ describe('ApprovalRoutingService', () => {
     const service = new ApprovalRoutingService(
       employeeRepo as any,
       userRepo as any,
+      makeFinanceTeam() as any,
     );
 
     const result = await service.resolve(
@@ -61,6 +82,7 @@ describe('ApprovalRoutingService', () => {
     const service = new ApprovalRoutingService(
       employeeRepo as any,
       userRepo as any,
+      makeFinanceTeam() as any,
     );
 
     const result = await service.resolve(
@@ -87,6 +109,7 @@ describe('ApprovalRoutingService', () => {
     const service = new ApprovalRoutingService(
       employeeRepo as any,
       userRepo as any,
+      makeFinanceTeam() as any,
     );
 
     const result = await service.resolve(
@@ -112,6 +135,7 @@ describe('ApprovalRoutingService', () => {
     const service = new ApprovalRoutingService(
       employeeRepo as any,
       userRepo as any,
+      makeFinanceTeam() as any,
     );
 
     const result = await service.resolve(
@@ -148,6 +172,7 @@ describe('ApprovalRoutingService', () => {
       const service = new ApprovalRoutingService(
         employeeRepo as any,
         userRepo as any,
+        makeFinanceTeam() as any,
       );
 
       const result = await service.resolve(
@@ -175,6 +200,7 @@ describe('ApprovalRoutingService', () => {
     const service = new ApprovalRoutingService(
       employeeRepo as any,
       userRepo as any,
+      makeFinanceTeam() as any,
     );
 
     const result = await service.resolve(
