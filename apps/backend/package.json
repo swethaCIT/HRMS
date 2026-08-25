@@ -19,6 +19,7 @@
     "migration:run": "typeorm -d dist/data-source.js migration:run",
     "migration:revert": "typeorm -d dist/data-source.js migration:revert",
     "migration:show": "typeorm -d dist/data-source.js migration:show",
+    "schema:audit": "node ../../tools/schema-audit/run.mjs",
     "seed:calendar": "ts-node -r tsconfig-paths/register src/seed-calendar.ts",
     "seed:claims": "ts-node -r tsconfig-paths/register src/seed-claims.ts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
