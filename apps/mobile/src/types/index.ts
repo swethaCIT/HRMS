@@ -1,7 +1,7 @@
 export interface User {
   id: string;
   email: string;
-  role: 'admin' | 'hr' | 'manager' | 'employee' | 'finance';
+  role: 'admin' | 'hr' | 'finance' | 'manager' | 'employee';
   isActive: boolean;
 }
 

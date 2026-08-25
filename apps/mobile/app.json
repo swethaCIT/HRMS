@@ -33,6 +33,7 @@
     },
     "plugins": [
       "expo-dev-client",
+      "./plugins/withKeyDownGuard.js",
       [
         "expo-splash-screen",
         {
@@ -47,6 +48,13 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#4F46E5"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow HRMS to access your photos to attach expense receipts.",
+          "cameraPermission": "Allow HRMS to use the camera to photograph expense receipts."
         }
       ]
     ]

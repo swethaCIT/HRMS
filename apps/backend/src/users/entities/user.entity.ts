@@ -11,19 +11,19 @@ import { Exclude } from 'class-transformer';
 export enum UserRole {
   ADMIN = 'admin',
   HR = 'hr',
-  MANAGER = 'manager',
-  EMPLOYEE = 'employee',
   /**
-   * Project finance. Reviews and pays out expense reimbursement claims for the
-   * projects they are assigned to (see ProjectFinanceMember) and nothing else:
-   * finance is deliberately NOT in the leave/regularization approval chain, and
-   * holds no people-ops read access — an expense claim carries the claimant's
-   * bank details, so the role is scoped to money, not to HR data.
+   * Project finance. Reviews and settles expense/benefit claims for the
+   * projects they own (see ProjectFinanceMember) and nothing else: finance is
+   * deliberately NOT in the leave/regularization approval chain, and holds no
+   * people-ops read access — a claim carries the claimant's payout details, so
+   * the role is scoped to money, not to HR data.
    *
    * A finance user's OWN leave escalates to admin, which the existing routing
-   * already does for every non-employee role without needing a special case.
+   * already does for every non-employee role without a special case.
    */
   FINANCE = 'finance',
+  MANAGER = 'manager',
+  EMPLOYEE = 'employee',
 }
 
 @Entity('users')

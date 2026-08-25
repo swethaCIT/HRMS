@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { managementKind } from '../../store/slices/authSlice';
+import { canManageBoards } from '../../store/slices/authSlice';
 import { projectApi, workItemApi } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import Icon from '../../components/Icon';
@@ -31,7 +31,7 @@ export default function ProjectBacklogScreen({ route, navigation }: any) {
   const projectId: string = route?.params?.projectId;
   const projectKey: string = route?.params?.projectKey;
   const role = useSelector((s: RootState) => s.auth.user?.role);
-  const canManage = !!managementKind(role);
+  const canManage = canManageBoards(role);
 
   const [tree, setTree] = useState<WorkItem[]>([]);
   const [sprints, setSprints] = useState<any[]>([]);

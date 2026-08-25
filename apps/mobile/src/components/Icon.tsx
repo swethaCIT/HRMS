@@ -10,7 +10,8 @@ export type IconName =
   | 'pie-chart' | 'inbox' | 'briefcase' | 'bell' | 'clock' | 'log-out' | 'box'
   | 'credit-card' | 'shield' | 'help-circle' | 'chevron-right' | 'settings' | 'file-text'
   | 'hourglass' | 'check'
-  | 'video' | 'map-pin' | 'link' | 'search' | 'x' | 'plus' | 'chevron-left';
+  | 'video' | 'map-pin' | 'link' | 'search' | 'x' | 'plus' | 'chevron-left'
+  | 'headset' | 'megaphone';
 
 interface Props {
   name: IconName;
@@ -180,6 +181,18 @@ function render(name: IconName, p: any) {
       </>);
     case 'chevron-left':
       return (<Polyline {...p} points="15 18 9 12 15 6" />);
+    case 'headset':
+      return (<>
+        <Path {...p} d="M3 18v-6a9 9 0 0 1 18 0v6" />
+        <Path {...p} d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" />
+        <Path {...p} d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+      </>);
+    case 'megaphone':
+      return (<>
+        <Path {...p} d="M3 11v3a1 1 0 0 0 1 1h2l4 5v-15l-4 5H4a1 1 0 0 0-1 1z" />
+        <Path {...p} d="M14 8a4 4 0 0 1 0 8" />
+        <Path {...p} d="M17 5a8 8 0 0 1 0 14" />
+      </>);
     default:
       return null;
   }

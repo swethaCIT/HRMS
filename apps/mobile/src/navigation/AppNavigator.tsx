@@ -21,6 +21,9 @@ import RaiseTicketScreen from '../screens/tickets/RaiseTicketScreen';
 import TicketDetailScreen from '../screens/tickets/TicketDetailScreen';
 import CreateRequestScreen from '../screens/requests/CreateRequestScreen';
 import RegularizationScreen from '../screens/attendance/RegularizationScreen';
+import ClaimsScreen from '../screens/claims/ClaimsScreen';
+import CreateClaimScreen from '../screens/claims/CreateClaimScreen';
+import ClaimDetailScreen from '../screens/claims/ClaimDetailScreen';
 
 import ManagerDashboardScreen from '../screens/manager/ManagerDashboardScreen';
 import ApprovalsScreen        from '../screens/manager/ApprovalsScreen';
@@ -126,6 +129,9 @@ const LEAF_SCREENS: [string, React.ComponentType<any>][] = [
   ['TicketDetail', TicketDetailScreen],
   ['CreateRequest', CreateRequestScreen],
   ['Regularization', RegularizationScreen],
+  ['Claims', ClaimsScreen],
+  ['CreateClaim', CreateClaimScreen],
+  ['ClaimDetail', ClaimDetailScreen],
   ['TeamMember', TeamMemberDetailScreen],
   ['Notifications', NotificationsScreen],
   ['Holidays', HolidaysScreen],

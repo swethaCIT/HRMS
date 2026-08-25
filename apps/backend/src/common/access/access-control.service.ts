@@ -33,6 +33,25 @@ export class AccessControlService {
     UserRole.HR,
     UserRole.MANAGER,
   ];
+  /** Roles that may act on any employee's claim: approvers plus configuration owners. */
+  static readonly CLAIM_REVIEWERS: string[] = [
+    UserRole.ADMIN,
+    UserRole.HR,
+    UserRole.FINANCE,
+    UserRole.MANAGER,
+  ];
+  /**
+   * Roles with org-wide claim visibility, deliberately excluding MANAGER — a
+   * manager's claim access is scoped to their own direct reports (see
+   * ClaimsService.assertCanAccessClaim / resolveManagerScopeEmployeeIds),
+   * unlike HR/Finance/Admin who retain the broader configured access the
+   * rest of the RBAC model already gives them.
+   */
+  static readonly CLAIM_BROAD_REVIEWERS: string[] = [
+    UserRole.ADMIN,
+    UserRole.HR,
+    UserRole.FINANCE,
+  ];
 
   has(user: RequestUser | undefined, roles: string[]): boolean {
     return !!user?.role && roles.includes(user.role);

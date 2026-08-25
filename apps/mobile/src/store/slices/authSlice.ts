@@ -11,32 +11,52 @@ export function roleFromEmail(email: string): User['role'] {
   // like "hrms.com" false-match "hr" and misclassify e.g. employee@hrms.com as HR.
   const local = (email || '').toLowerCase().split('@')[0];
   if (local.includes('admin')) return 'admin';
+  if (local.includes('finance')) return 'finance';
   if (local.includes('hr')) return 'hr';
   if (local.includes('manager') || local.includes('lead') || local.includes('head') || local.includes('mgr')) return 'manager';
   if (local.includes('finance')) return 'finance';
   return 'employee';
 }
 
-export const MANAGER_ROLES: User['role'][] = ['admin', 'hr', 'manager'];
+export const MANAGER_ROLES: User['role'][] = ['admin', 'hr', 'finance', 'manager'];
 export const isManagerRole = (role?: User['role']) => !!role && MANAGER_ROLES.includes(role);
 
 /**
  * Which management experience a role gets.
  *
- * `finance` deliberately returns null. Screens use `!!managementKind(role)` as
- * their "can edit the board" test, and a finance analyst must not be able to
- * move work items or manage a team roster — their remit is expense claims. Use
- * `isFinanceRole` for the finance experience instead.
+ * Finance reuses the Manager shell rather than getting its own: the Approvals
+ * tab there is the unified, kind-agnostic inbox (leave / ticket /
+ * regularization / claim) that actually decides claims, and a separate finance
+ * shell would have to reimplement it.
+ *
+ * That reuse used to over-grant, though. Four board screens read
+ * `!!managementKind(role)` as their "can edit this board" test, so routing
+ * finance through 'manager' silently handed a finance analyst the ability to
+ * move work items and edit team rosters. `canManageBoards` below is now that
+ * test, and it excludes finance — the tab shell and delivery authority are two
+ * different questions, and one helper cannot answer both.
  */
 export const managementKind = (role?: User['role']): 'admin' | 'hr' | 'manager' | null => {
   if (role === 'admin') return 'admin';
   if (role === 'hr') return 'hr';
-  if (role === 'manager') return 'manager';
+  if (role === 'manager' || role === 'finance') return 'manager';
   return null;
 };
 
-/** Project finance — reviews and pays out expense claims, and nothing else. */
+/** Project finance — reviews and settles claims, and nothing else. */
 export const isFinanceRole = (role?: User['role']) => role === 'finance';
+
+/**
+ * May this role edit a project board — work items, sprints, team rosters?
+ *
+ * Distinct from `managementKind` on purpose. Finance gets the Manager tab shell
+ * (for the Approvals inbox) but carries no delivery authority, so it must not
+ * pass this. Server-side, PR #15 already restricts work-item edits to team
+ * members with `contribute` access; this keeps the UI from offering controls
+ * that would then be refused.
+ */
+export const canManageBoards = (role?: User['role']) =>
+  !!managementKind(role) && !isFinanceRole(role);
 
 const defaultViewFor = (role?: User['role']): AuthState['viewMode'] =>
   isManagerRole(role) ? 'manager' : 'employee';

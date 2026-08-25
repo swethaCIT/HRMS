@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { managementKind } from '../../store/slices/authSlice';
+import { canManageBoards } from '../../store/slices/authSlice';
 import { workItemApi } from '../../services/api';
 import { fetchAllEmployees } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
@@ -29,7 +29,7 @@ export default function WorkItemDetailScreen({ route, navigation }: any) {
   const id: string = route?.params?.id;
   const fallbackKey: string | undefined = route?.params?.projectKey;
   const role = useSelector((s: RootState) => s.auth.user?.role);
-  const canManage = !!managementKind(role);
+  const canManage = canManageBoards(role);
 
   const [item, setItem] = useState<any>(null);
   const [loading, setLoading] = useState(true);
