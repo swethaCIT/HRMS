@@ -112,6 +112,8 @@ export interface ApprovalItem {
   ticketId?: string;
   /** Present when this item is backed by a real DB regularization row (enables real approve/reject). */
   regularizationId?: string;
+  /** Present when this item is backed by a real DB claim row (enables real approve/reject). */
+  claimId?: string;
   /** Audit trail (populated once a decision is made). */
   decidedAt?: string;
   decisionNote?: string;

@@ -11,6 +11,7 @@ import { Exclude } from 'class-transformer';
 export enum UserRole {
   ADMIN = 'admin',
   HR = 'hr',
+  FINANCE = 'finance',
   MANAGER = 'manager',
   EMPLOYEE = 'employee',
 }

@@ -11,19 +11,26 @@ export function roleFromEmail(email: string): User['role'] {
   // like "hrms.com" false-match "hr" and misclassify e.g. employee@hrms.com as HR.
   const local = (email || '').toLowerCase().split('@')[0];
   if (local.includes('admin')) return 'admin';
+  if (local.includes('finance')) return 'finance';
   if (local.includes('hr')) return 'hr';
   if (local.includes('manager') || local.includes('lead') || local.includes('head') || local.includes('mgr')) return 'manager';
   return 'employee';
 }
 
-export const MANAGER_ROLES: User['role'][] = ['admin', 'hr', 'manager'];
+export const MANAGER_ROLES: User['role'][] = ['admin', 'hr', 'finance', 'manager'];
 export const isManagerRole = (role?: User['role']) => !!role && MANAGER_ROLES.includes(role);
 
-/** Which management experience a role gets. */
+/**
+ * Which management experience a role gets. Finance has no dedicated tab shell
+ * yet — it reuses the Manager one, since its Approvals tab is the unified,
+ * kind-agnostic inbox (leave/ticket/regularization/claim) that already backs
+ * claim decisions; the real permission boundary is enforced server-side by
+ * role, not by which tabs the client shows.
+ */
 export const managementKind = (role?: User['role']): 'admin' | 'hr' | 'manager' | null => {
   if (role === 'admin') return 'admin';
   if (role === 'hr') return 'hr';
-  if (role === 'manager') return 'manager';
+  if (role === 'manager' || role === 'finance') return 'manager';
   return null;
 };
 

@@ -179,6 +179,14 @@ export default function ApprovalsScreen({ navigation }: any) {
                         <Text style={st.reasonTx}>{it.reason}</Text>
                       </View>
                     )}
+                    {!!it.claimId && (
+                      <TouchableOpacity
+                        style={st.reviewLink}
+                        onPress={() => navigation?.navigate('ClaimDetail', { id: it.claimId })}
+                      >
+                        <Text style={st.reviewLinkTx}>Review full claim (receipts, timeline, partial approve) →</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 )}
 
@@ -287,6 +295,8 @@ const st = StyleSheet.create({
   reasonBox: { marginTop: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: T.line },
   reasonLabel: { fontSize: 11, color: T.faint, fontWeight: '700', letterSpacing: 0.5, marginBottom: 3 },
   reasonTx: { fontSize: 13, color: T.ink, lineHeight: 19 },
+  reviewLink: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: T.line },
+  reviewLinkTx: { fontSize: 12.5, color: T.primary, fontWeight: '700' },
 
   submitted: { fontSize: 11, color: T.faint, marginTop: 12 },
 

@@ -326,6 +326,44 @@ export const calendarApi = {
   rsvp: (id: string, status: 'Accepted' | 'Declined' | 'Tentative') => api.put(`/calendar/events/${id}/rsvp`, { status }),
 };
 
+// Claims & Expense Reimbursement
+export const claimCategoryApi = {
+  list: () => api.get('/claim-categories'),
+};
+
+export const claimApi = {
+  create: (data: any) => api.post('/claims', data),
+  update: (id: string, data: any) => api.patch(`/claims/${id}`, data),
+  submit: (id: string) => api.post(`/claims/${id}/submit`),
+  getByEmployee: (employeeId: string) => api.get(`/claims/employee/${employeeId}`),
+  summary: (employeeId: string) => api.get(`/claims/employee/${employeeId}/summary`),
+  getAll: (params?: Record<string, string | undefined>) => api.get('/claims', { params }),
+  pendingForMe: () => api.get('/claims/pending-for-me'),
+  previewPolicy: (categoryId: string, expenseDate: string) =>
+    api.get('/claims/policy-preview', { params: { categoryId, expenseDate } }),
+  getOne: (id: string) => api.get(`/claims/${id}`),
+  timeline: (id: string) => api.get(`/claims/${id}/timeline`),
+  settlement: (id: string) => api.get(`/claims/${id}/settlement`),
+  resubmit: (id: string, data: any) => api.patch(`/claims/${id}/resubmit`, data),
+  withdraw: (id: string) => api.patch(`/claims/${id}/withdraw`),
+  cancel: (id: string, reason?: string) => api.patch(`/claims/${id}/cancel`, { reason }),
+  decide: (
+    id: string,
+    data: { action: 'APPROVE' | 'PARTIALLY_APPROVE' | 'REJECT' | 'REQUEST_REVISION'; approvedAmount?: number; reason?: string },
+  ) => api.patch(`/claims/${id}/decide`, data),
+  processSettlement: (id: string, data: { stage: 'PROCESSING' | 'COMPLETE'; paymentReference?: string; paymentMethod?: string }) =>
+    api.patch(`/claims/${id}/settlement`, data),
+  listReceipts: (id: string) => api.get(`/claims/${id}/receipts`),
+  /** `file` is a React Native picker asset: { uri, name, type }. */
+  uploadReceipt: (id: string, file: { uri: string; name: string; type: string }) => {
+    const form = new FormData();
+    form.append('file', file as any);
+    return api.post(`/claims/${id}/receipts`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+};
+
 // Admin user management
 export const userApi = {
   getAll: () => api.get('/users'),
