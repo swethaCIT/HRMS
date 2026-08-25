@@ -9,7 +9,8 @@
    What it does:
      1. Reads the live OpenAPI spec from /api/docs-json, so the endpoint list
         comes from the running app rather than a list someone maintains here.
-     2. Signs in as admin / hr / manager / employee and keeps all four tokens.
+     2. Signs in as admin / hr / manager / employee (plus finance, when the
+        expense-reimbursement seed is present) and keeps every token.
      3. Resolves real ids from seeded data (employees, project, sprint, …).
      4. Creates its own fixtures, exercises every covered endpoint as the
         right role AND asserts the wrong role is refused, then deletes what
@@ -98,6 +99,19 @@ async function loadSpec() {
 async function resolveContext() {
   for (const role of ['admin', 'hr', 'manager', 'employee']) {
     tokens[role] = await login(`${role}@hrms.com`);
+  }
+
+  // Finance does not follow the `<role>@hrms.com` pattern: the seed creates one
+  // analyst per project (finance.atlas / finance.insights) precisely so the
+  // per-project routing is testable. Tolerated as optional so a database seeded
+  // before expense reimbursement existed still runs the rest of the harness
+  // rather than failing at bootstrap.
+  try {
+    tokens.finance = await login('finance.atlas@hrms.com');
+    const fin = await http('GET', '/auth/me', { token: tokens.finance });
+    vars.financeUserId = fin.body?.user?.id;
+  } catch {
+    console.warn('  ! finance.atlas@hrms.com could not sign in — expense cases will be skipped');
   }
 
   const me = await http('GET', '/auth/me', { token: tokens.employee });

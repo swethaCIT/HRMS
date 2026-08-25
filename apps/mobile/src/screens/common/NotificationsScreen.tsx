@@ -15,20 +15,31 @@ const CALENDAR_TYPES = new Set(['calendar_invite', 'calendar_update', 'calendar_
  * user actually thinks in, so the same filter row works for every role
  * (employee/manager/HR/admin) without knowing their specific inbox contents.
  */
-type Category = 'all' | 'leave' | 'calendar' | 'work_item' | 'payroll' | 'other';
+type Category = 'all' | 'leave' | 'calendar' | 'work_item' | 'payroll' | 'expense' | 'other';
 const CATEGORIES: { key: Category; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'leave', label: 'Leave & Approvals' },
   { key: 'calendar', label: 'Calendar' },
   { key: 'work_item', label: 'Work Items' },
   { key: 'payroll', label: 'Payroll' },
+  { key: 'expense', label: 'Reimbursements' },
   { key: 'other', label: 'Other' },
 ];
+
+/**
+ * Reimbursements are their own category rather than folded into Payroll. They
+ * are money the company owes the employee back, decided by a different team on
+ * a different timescale — and a claimant hunting for "did they pay me yet"
+ * should not have to scroll past every payslip notice to find it.
+ */
+const EXPENSE_TYPES = new Set(['expense_claim', 'expense_paid']);
+
 function categoryOf(type: string): Category {
   if (type === 'leave' || type === 'approval') return 'leave';
   if (CALENDAR_TYPES.has(type)) return 'calendar';
   if (type === 'work_item') return 'work_item';
   if (type === 'payroll') return 'payroll';
+  if (EXPENSE_TYPES.has(type)) return 'expense';
   return 'other';
 }
 
@@ -38,11 +49,22 @@ function categoryOf(type: string): Category {
  * already works — Tickets, Payroll, Leave); calendar_* is the one case with a
  * specific record to jump to, since the notification carries its `eventId`.
  */
-function targetRoute(n: { type: string; eventId?: string | null }, kind: 'admin' | 'hr' | 'manager' | null): { route: string; params?: any } | null {
+function targetRoute(
+  n: { type: string; eventId?: string | null },
+  kind: 'admin' | 'hr' | 'manager' | null,
+  role?: string,
+): { route: string; params?: any } | null {
   if (CALENDAR_TYPES.has(n.type)) {
     return n.eventId ? { route: 'MeetingDetail', params: { eventId: n.eventId } } : { route: 'TeamCalendar' };
   }
   if (n.type === 'work_item') return { route: 'MyWorkItems' };
+  // Both sides of a claim land on a list rather than the record itself: the
+  // notification carries a claimId in its push payload, but the in-app row does
+  // not have a column for it, so routing to the right queue is the honest
+  // answer. Finance goes to their review queue, everyone else to their claims.
+  if (EXPENSE_TYPES.has(n.type)) {
+    return { route: role === 'finance' ? 'Home' : 'MyExpenses' };
+  }
 
   const type = n.type;
   if (kind === 'manager') {
@@ -78,6 +100,10 @@ const TYPE_META: Record<string, { icon: string; bg: string }> = {
   calendar_update:   { icon: '🗓️', bg: '#EEF2FF' },
   calendar_cancel:   { icon: '🗓️', bg: '#FEE2E2' },
   calendar_reminder: { icon: '⏰', bg: '#FEF3C7' },
+  expense_claim:     { icon: '🧾', bg: '#ECFDF5' },
+  // Green-tinted and money-marked: "you have been paid" is the one
+  // reimbursement notification a claimant scans the list looking for.
+  expense_paid:      { icon: '💰', bg: '#D1FAE5' },
 };
 
 function timeAgo(iso: string): string {
@@ -101,7 +127,7 @@ export default function NotificationsScreen({ navigation }: any) {
   useEffect(() => { dispatch(fetchNotifications()); }, [dispatch]);
 
   const counts = useMemo(() => {
-    const c: Record<Category, number> = { all: items.length, leave: 0, calendar: 0, work_item: 0, payroll: 0, other: 0 };
+    const c: Record<Category, number> = { all: items.length, leave: 0, calendar: 0, work_item: 0, payroll: 0, expense: 0, other: 0 };
     for (const n of items) c[categoryOf(n.type)] += 1;
     return c;
   }, [items]);
@@ -112,7 +138,7 @@ export default function NotificationsScreen({ navigation }: any) {
 
   const onTapNotification = (n: { id: string; type: string; eventId?: string | null }) => {
     dispatch(markReadLocal(n.id));
-    const target = targetRoute(n, managementKind(role));
+    const target = targetRoute(n, managementKind(role), role);
     if (target) { try { navigation?.navigate(target.route, target.params); } catch { /* route not in this stack */ } }
   };
 

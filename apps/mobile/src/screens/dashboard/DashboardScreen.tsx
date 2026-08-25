@@ -365,6 +365,7 @@ export default function DashboardScreen({ navigation }: any) {
               { emoji: '📦', label: 'Assets' },
               { emoji: '📝', label: 'Request' },
               { emoji: '⏱️', label: 'Regularize' },
+              { emoji: '🧾', label: 'Reimburse' },
             ].map((item) => (
               <TouchableOpacity
                 key={item.label}
@@ -376,6 +377,9 @@ export default function DashboardScreen({ navigation }: any) {
                   if (item.label === 'Timesheet')  navigation?.navigate('Timesheet');
                   if (item.label === 'Request')    navigation?.navigate('CreateRequest');
                   if (item.label === 'Regularize') navigation?.navigate('Regularization');
+                  // Claim back money you spent for the company — a trip, a
+                  // hotel, equipment. Goes to the project's finance team.
+                  if (item.label === 'Reimburse')   navigation?.navigate('MyExpenses');
                 }}
               >
                 <Text style={styles.quickEmoji}>{item.emoji}</Text>

@@ -10,7 +10,7 @@
      {employeeId} {managerEmployeeId} {userId}
      {projectId} {teamId} {sprintId} {workItemId} {memberId}
      {leaveId} {ticketId} {payrollId} {assetId} {requestId} {documentId}
-     {eventId} {notificationId}
+     {eventId} {notificationId} {expenseClaimId} {financeUserId}
 
    `expect` may be a number or an array of acceptable codes.
    `negative` cases assert that the WRONG role is refused — the rules that
@@ -62,6 +62,20 @@ export const LIFECYCLE = {
     create: { method: 'POST', path: '/requests', as: 'employee', body: () => ({
       kind: 'document', title: 'api-test harness request', reason: 'harness',
       detail: [{ k: 'Purpose', v: 'testing' }],
+    }) },
+    idFrom: (b) => b?.id,
+  },
+  // An expense claim is raised by the employee against the seeded project, so
+  // the Atlas finance analyst is the one who may decide it. Cancelled rather
+  // than deleted at the end: there is no delete endpoint, because a claim is a
+  // financial record and withdrawal is how one goes away in the real world.
+  expenseClaim: {
+    create: { method: 'POST', path: '/expense-claims', as: 'employee', body: (c) => ({
+      projectId: c.projectId, category: 'travel', title: 'api-test harness claim',
+      description: 'created by the api-test harness', amount: 1234.56,
+      expenseDate: '2026-08-10', payoutMethod: 'bank_transfer',
+      bankAccountHolder: 'Harness Tester', bankName: 'HDFC Bank',
+      bankAccountNumber: '502010012345678', bankIfsc: 'HDFC0001234',
     }) },
     idFrom: (b) => b?.id,
   },
@@ -202,6 +216,87 @@ export const CASES = {
     { op: 'POST /payroll/generate', as: 'hr', body: (c) => ({ employeeId: c.employeeId, month: 11, year: 2026, basicSalary: 42000 }), expect: 409, note: 'duplicate period rejected cleanly, not as a 500' },
     { op: 'POST /payroll/generate', as: 'hr', body: (c) => ({ employeeId: c.employeeId, month: 12, year: 2026, basicSalary: 'abc' }), expect: 400, note: 'non-numeric salary rejected' },
     { op: 'PATCH /payroll/{id}/pay', as: 'hr', params: { id: '{payrollId}' }, expect: 200 },
+  ],
+
+  /* Expense reimbursement. The rules worth asserting are the refusals: HR and
+     the delivery manager must not see a claim (it carries the claimant bank
+     account), a claimant must not decide their own, and payout details must not
+     open before approval. */
+  expenses: [
+    { op: 'POST /expense-claims', as: 'employee', body: (c) => ({
+        projectId: c.projectId, category: 'meals', title: 'harness direct claim',
+        amount: 250.5, expenseDate: '2026-08-11', payoutMethod: 'upi', upiId: 'tester@hdfc',
+      }), expect: 201 },
+    // A bank transfer with no account number must be refused rather than stored
+    // as a claim nobody can actually pay.
+    { op: 'POST /expense-claims', as: 'employee', body: (c) => ({
+        projectId: c.projectId, category: 'travel', title: 'harness invalid claim',
+        amount: 100, expenseDate: '2026-08-11', payoutMethod: 'bank_transfer',
+      }), expect: 400, note: 'bank transfer needs account details' },
+    { op: 'POST /expense-claims', as: 'employee', body: (c) => ({
+        projectId: c.projectId, category: 'travel', title: 'harness negative amount',
+        amount: -50, expenseDate: '2026-08-11', payoutMethod: 'upi', upiId: 'tester@hdfc',
+      }), expect: 400, note: 'a negative amount is not a claim' },
+
+    { op: 'GET /expense-claims/mine', as: 'employee', expect: 200 },
+    { op: 'GET /expense-claims/inbox', as: 'finance', expect: 200 },
+    { op: 'GET /expense-claims/inbox', as: 'employee', expect: 403, note: 'not a finance queue' },
+    { op: 'GET /expense-claims/inbox', as: 'hr', expect: 403, note: 'HR is not in the money chain' },
+    { op: 'GET /expense-claims/summary', as: 'finance', expect: 200 },
+    { op: 'GET /expense-claims/summary', as: 'manager', expect: 403 },
+
+    { op: 'GET /expense-claims/{id}', as: 'employee', params: { id: '{expenseClaimId}' }, expect: 200, note: 'own claim' },
+    { op: 'GET /expense-claims/{id}', as: 'finance', params: { id: '{expenseClaimId}' }, expect: 200, note: 'project finance team' },
+    { op: 'GET /expense-claims/{id}', as: 'hr', params: { id: '{expenseClaimId}' }, expect: 403, note: 'carries bank details' },
+    { op: 'GET /expense-claims/{id}', as: 'manager', params: { id: '{expenseClaimId}' }, expect: 403, note: 'delivery manager has no claim access' },
+    { op: 'GET /expense-claims/{id}/history', as: 'employee', params: { id: '{expenseClaimId}' }, expect: 200 },
+    { op: 'GET /expense-claims/{id}/attachments', as: 'finance', params: { id: '{expenseClaimId}' }, expect: 200 },
+
+    // Payout details are gated twice: by role, and by the claim being approved.
+    { op: 'GET /expense-claims/{id}/payout-details', as: 'employee', params: { id: '{expenseClaimId}' }, expect: 403 },
+    { op: 'GET /expense-claims/{id}/payout-details', as: 'finance', params: { id: '{expenseClaimId}' }, expect: 400,
+      note: 'not approved yet, so there is no reason to read an account number' },
+
+    // Wrong-role decisions, before the real one goes through.
+    { op: 'PATCH /expense-claims/{id}/approve', as: 'employee', params: { id: '{expenseClaimId}' }, body: () => ({}), expect: 403 },
+    { op: 'PATCH /expense-claims/{id}/approve', as: 'hr', params: { id: '{expenseClaimId}' }, body: () => ({}), expect: 403 },
+    { op: 'PATCH /expense-claims/{id}/reject', as: 'manager', params: { id: '{expenseClaimId}' }, body: () => ({ note: 'nope' }), expect: 403 },
+    // A rejection with no reason is refused: the claimant could not act on it.
+    { op: 'PATCH /expense-claims/{id}/reject', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({}), expect: 400 },
+    { op: 'PATCH /expense-claims/{id}/request-info', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ note: 'harness: attach a clearer bill' }), expect: 200 },
+
+    // Paying before approving must fail: money leaving against no decision.
+    { op: 'PATCH /expense-claims/{id}/mark-paid', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ paymentReference: 'HARNESS-UTR-1' }), expect: 400 },
+
+    // Approving more than was claimed is always an error, never generosity.
+    { op: 'PATCH /expense-claims/{id}/approve', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ approvedAmount: 999999 }), expect: 400 },
+    // A cut with no explanation is refused.
+    { op: 'PATCH /expense-claims/{id}/approve', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ approvedAmount: 100 }), expect: 400 },
+    { op: 'PATCH /expense-claims/{id}/approve', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ approvedAmount: 1000, note: 'harness: per-diem capped' }), expect: 200 },
+    // Now approved, the payout details open, and the read is audited.
+    { op: 'GET /expense-claims/{id}/payout-details', as: 'finance', params: { id: '{expenseClaimId}' }, expect: 200 },
+    { op: 'PATCH /expense-claims/{id}/mark-paid', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ paymentReference: 'HARNESS-UTR-2' }), expect: 200 },
+    // Paying twice must be refused, or a double transfer looks like success.
+    { op: 'PATCH /expense-claims/{id}/mark-paid', as: 'finance', params: { id: '{expenseClaimId}' }, body: () => ({ paymentReference: 'HARNESS-UTR-3' }), expect: 400 },
+    // And a paid claim can no longer be withdrawn.
+    { op: 'PATCH /expense-claims/{id}/cancel', as: 'employee', params: { id: '{expenseClaimId}' }, body: () => ({}), expect: 400 },
+  ],
+
+  expenseFinanceTeam: [
+    { op: 'GET /expense-finance-team/users', as: 'admin', expect: 200 },
+    { op: 'GET /expense-finance-team/users', as: 'finance', expect: 403, note: 'finance cannot enumerate the roster to join it' },
+    { op: 'GET /expense-finance-team/project/{projectId}', as: 'admin', params: { projectId: '{projectId}' }, expect: 200 },
+    { op: 'GET /expense-finance-team/project/{projectId}', as: 'finance', params: { projectId: '{projectId}' }, expect: 200 },
+    { op: 'GET /expense-finance-team/project/{projectId}', as: 'employee', params: { projectId: '{projectId}' }, expect: 403 },
+    { op: 'GET /expense-finance-team/mine', as: 'finance', expect: 200 },
+    // Self-assignment is the hole the admin-only guard exists to close.
+    { op: 'POST /expense-finance-team/project/{projectId}', as: 'finance', params: { projectId: '{projectId}' },
+      body: (c) => ({ userId: c.financeUserId }), expect: 403, note: 'finance cannot assign itself to a project' },
+    // A non-finance user must not be addable: it would grant them payout details.
+    { op: 'POST /expense-finance-team/project/{projectId}', as: 'admin', params: { projectId: '{projectId}' },
+      body: (c) => ({ userId: c.userId }), expect: 400, note: 'only a finance-role user can join a finance team' },
+    { op: 'POST /expense-finance-team/project/{projectId}', as: 'admin', params: { projectId: '{projectId}' },
+      body: (c) => ({ userId: c.financeUserId }), expect: [200, 201], note: 'idempotent on the seeded assignment' },
   ],
 
   tickets: [
@@ -418,4 +513,7 @@ export const SKIP = {
   'DELETE /sprints/{id}': 'would remove a seeded sprint the reports rely on',
   'POST /employees': 'creating employees without a user account leaves orphan rows',
   'PATCH /notifications/{id}/read': 'depends on a notification existing for this user',
+  'POST /expense-claims/{id}/attachments': 'multipart upload - needs a real bill file and Supabase Storage reachable',
+  'DELETE /expense-finance-team/project/{projectId}/user/{userId}':
+    'would unassign the seeded finance owner, breaking the routing every other expense case depends on',
 };
