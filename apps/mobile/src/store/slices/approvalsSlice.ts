@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { ApprovalItem } from '../../data/managerData';
-import { leaveApi, leaveApprovalApi, ticketApi, employeeApi, regularizationApi } from '../../services/api';
+import { leaveApi, leaveApprovalApi, ticketApi, employeeApi, regularizationApi, claimApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 interface ApprovalsState {
@@ -126,14 +126,53 @@ function mapRegularization(r: any): ApprovalItem {
   };
 }
 
-// Pull real leaves + tickets + regularizations and turn them into a single approvals inbox.
-// `offline` is true whenever any of them couldn't be fetched at all, so the
-// screen can tell "genuinely nothing pending" apart from "couldn't reach the server".
+const CLAIM_APPROVED_STATUSES = new Set([
+  'APPROVED', 'PARTIALLY_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_PROCESSING',
+  'REIMBURSED', 'PAYROLL_PENDING', 'PAYROLL_PROCESSING', 'SETTLED',
+]);
+
+/** Map a backend claim row into an approval inbox item. Claims store employeeId (not a relation), so the name comes from empMap. */
+function mapClaim(c: any, empMap: Record<string, EmpInfo>): ApprovalItem {
+  const emp = empMap[c.employeeId];
+  const status: ApprovalItem['status'] = CLAIM_APPROVED_STATUSES.has(c.status)
+    ? 'approved'
+    : c.status === 'REJECTED'
+      ? 'rejected'
+      : 'pending';
+  const amount = Number(c.claimedAmount ?? 0);
+  const amountLabel = `₹${amount.toLocaleString('en-IN')}`;
+  return {
+    id: `claim-${c.id}`,
+    claimId: c.id,
+    kind: 'expense',
+    employeeName: emp?.name ?? 'Employee',
+    employeeId: emp?.employeeId ?? '',
+    title: c.businessPurpose || 'Expense claim',
+    subtitle: `${fmt(c.expenseDate)} · ${String(c.status).replace(/_/g, ' ')}`,
+    meta: amountLabel,
+    submittedAt: 'recently',
+    status,
+    reason: c.businessPurpose,
+    decidedAt: c.approvedAt ? fmt(c.approvedAt) : undefined,
+    decisionNote: c.adjustmentReason || undefined,
+    detail: [
+      { k: 'Amount', v: amountLabel },
+      { k: 'Expense date', v: fmt(c.expenseDate) },
+      { k: 'Status', v: String(c.status).replace(/_/g, ' ') },
+    ],
+  };
+}
+
+// Pull real leaves + tickets + regularizations + claims and turn them into a
+// single approvals inbox. `offline` is true whenever any of them couldn't be
+// fetched at all, so the screen can tell "genuinely nothing pending" apart
+// from "couldn't reach the server".
 export const fetchApprovals = createAsyncThunk('approvals/fetch', async () => {
-  const [leavesRes, ticketsRes, regsRes, empRes] = await Promise.allSettled([
+  const [leavesRes, ticketsRes, regsRes, claimsRes, empRes] = await Promise.allSettled([
     leaveApi.getAll(),
     ticketApi.getAll(),
     regularizationApi.getAll(),
+    claimApi.getAll({ limit: '200' }),
     employeeApi.getAll(),
   ]);
   const employees = empRes.status === 'fulfilled' ? (empRes.value.data as any[]) : [];
@@ -141,9 +180,10 @@ export const fetchApprovals = createAsyncThunk('approvals/fetch', async () => {
   const leaves = leavesRes.status === 'fulfilled' ? (leavesRes.value.data as any[]).map(mapLeave) : [];
   const tickets = ticketsRes.status === 'fulfilled' ? (ticketsRes.value.data as any[]).map((t) => mapTicket(t, empMap)) : [];
   const regularizations = regsRes.status === 'fulfilled' ? (regsRes.value.data as any[]).map(mapRegularization) : [];
-  const offline = leavesRes.status === 'rejected' || ticketsRes.status === 'rejected' || regsRes.status === 'rejected';
-  // Pending first, then most-recent-looking; leaves, tickets and regularizations interleaved by status.
-  return { items: [...leaves, ...tickets, ...regularizations], offline };
+  const claims = claimsRes.status === 'fulfilled' ? (claimsRes.value.data.items as any[]).map((c) => mapClaim(c, empMap)) : [];
+  const offline = leavesRes.status === 'rejected' || ticketsRes.status === 'rejected' || regsRes.status === 'rejected' || claimsRes.status === 'rejected';
+  // Pending first, then most-recent-looking; leaves, tickets, regularizations and claims interleaved by status.
+  return { items: [...leaves, ...tickets, ...regularizations, ...claims], offline };
 });
 
 const approvalsSlice = createSlice({
@@ -204,6 +244,11 @@ async function sendDecision(it: ApprovalItem, decision: 'approve' | 'reject', re
     return decision === 'approve'
       ? regularizationApi.approve(it.regularizationId)
       : regularizationApi.reject(it.regularizationId, reason);
+  }
+  if (it.claimId) {
+    return decision === 'approve'
+      ? claimApi.decide(it.claimId, { action: 'APPROVE' })
+      : claimApi.decide(it.claimId, { action: 'REJECT', reason: reason || 'Rejected by approver' });
   }
   // Demo-only rows have no backing record; nothing to send.
   return null;

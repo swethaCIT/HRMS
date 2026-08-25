@@ -26,6 +26,7 @@ import { ProjectsModule } from './projects/projects.module';
 import { TeamCalendarModule } from './team-calendar/team-calendar.module';
 import { OnboardNotifyModule } from './onboard-notify/onboard-notify.module';
 import { ExpensesModule } from './expenses/expenses.module';
+import { ClaimsModule } from './claims/claims.module';
 import { AccessControlModule } from './common/access/access-control.module';
 import { AuditModule } from './audit/audit.module';
 import { JobsModule } from './jobs/jobs.module';
@@ -82,6 +83,7 @@ import { buildCacheOptions } from './config/redis.config';
     JobsModule,
     OnboardNotifyModule,
     ExpensesModule,
+    ClaimsModule,
   ],
   controllers: [HealthController],
   providers: [

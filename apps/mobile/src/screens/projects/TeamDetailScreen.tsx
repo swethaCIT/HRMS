@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { managementKind } from '../../store/slices/authSlice';
+import { canManageBoards } from '../../store/slices/authSlice';
 import { projectApi, sprintApi, workItemApi } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import { getErrorMessage } from '../../utils/errorMessage';
@@ -115,7 +115,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   };
 
   const role = useSelector((s: RootState) => s.auth.user?.role);
-  const canManage = !!managementKind(role);
+  const canManage = canManageBoards(role);
   // Adding people is admin+manager only now (backend dropped HR); manager
   // callers are further limited server-side to plain-employee accounts.
   const canAdd = role === 'admin' || role === 'manager';

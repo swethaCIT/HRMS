@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
-import { managementKind } from '../../store/slices/authSlice';
+import { canManageBoards } from '../../store/slices/authSlice';
 import { projectApi, sprintApi } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import Icon, { IconName } from '../../components/Icon';
@@ -26,7 +26,7 @@ const ACTIONS: { key: string; label: string; icon: IconName; screen: string; tin
 export default function ProjectDetailScreen({ route, navigation }: any) {
   const projectId: string = route?.params?.id;
   const role = useSelector((s: RootState) => s.auth.user?.role);
-  const canManage = !!managementKind(role);
+  const canManage = canManageBoards(role);
   // Only admin creates a team (this is how the project gets its HR/manager assigned).
   const isAdmin = role === 'admin';
 

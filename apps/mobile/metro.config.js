@@ -1,4 +1,15 @@
 const path = require('path');
+
+// Expo CLI auto-detects the npm workspaces root (the repo root, since it has
+// a `workspaces` field) and uses it as Metro's *server* root, which prefixes
+// every bundle URL with "apps/mobile/". The dev-client's native loading
+// interstitial (React Native's BundleDownloader requesting
+// "_expo/loading.bundle") is not prefix-aware and always 404s under that
+// mode, crashing the app on launch. Force the server root back to this app
+// directory — must be set before requiring `expo/metro-config`, which reads
+// it at import time.
+process.env.EXPO_NO_METRO_WORKSPACE_ROOT = '1';
+
 const { getDefaultConfig } = require('expo/metro-config');
 
 /**
