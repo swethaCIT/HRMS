@@ -11,7 +11,9 @@ export type IconName =
   | 'credit-card' | 'shield' | 'help-circle' | 'chevron-right' | 'settings' | 'file-text'
   | 'hourglass' | 'check'
   | 'video' | 'map-pin' | 'link' | 'search' | 'x' | 'plus' | 'chevron-left'
-  | 'headset' | 'megaphone';
+  | 'headset' | 'megaphone'
+  | 'download' | 'edit' | 'more-horizontal' | 'refresh-cw' | 'alert-triangle' | 'sliders'
+  | 'chevron-down' | 'chevron-up';
 
 interface Props {
   name: IconName;
@@ -193,6 +195,51 @@ function render(name: IconName, p: any) {
         <Path {...p} d="M14 8a4 4 0 0 1 0 8" />
         <Path {...p} d="M17 5a8 8 0 0 1 0 14" />
       </>);
+    case 'download':
+      return (<>
+        <Path {...p} d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <Polyline {...p} points="7 10 12 15 17 10" />
+        <Line {...p} x1="12" y1="15" x2="12" y2="3" />
+      </>);
+    case 'edit':
+      return (<>
+        <Path {...p} d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
+        <Path {...p} d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4z" />
+      </>);
+    case 'more-horizontal':
+      return (<>
+        <Circle {...p} cx="5" cy="12" r="1.6" />
+        <Circle {...p} cx="12" cy="12" r="1.6" />
+        <Circle {...p} cx="19" cy="12" r="1.6" />
+      </>);
+    case 'refresh-cw':
+      return (<>
+        <Polyline {...p} points="23 4 23 10 17 10" />
+        <Polyline {...p} points="1 20 1 14 7 14" />
+        <Path {...p} d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+      </>);
+    case 'alert-triangle':
+      return (<>
+        <Path {...p} d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+        <Line {...p} x1="12" y1="9" x2="12" y2="13" />
+        <Line {...p} x1="12" y1="17" x2="12.01" y2="17" />
+      </>);
+    case 'sliders':
+      return (<>
+        <Line {...p} x1="4" y1="21" x2="4" y2="14" />
+        <Line {...p} x1="4" y1="10" x2="4" y2="3" />
+        <Line {...p} x1="12" y1="21" x2="12" y2="12" />
+        <Line {...p} x1="12" y1="8" x2="12" y2="3" />
+        <Line {...p} x1="20" y1="21" x2="20" y2="16" />
+        <Line {...p} x1="20" y1="12" x2="20" y2="3" />
+        <Line {...p} x1="1" y1="14" x2="7" y2="14" />
+        <Line {...p} x1="9" y1="8" x2="15" y2="8" />
+        <Line {...p} x1="17" y1="16" x2="23" y2="16" />
+      </>);
+    case 'chevron-down':
+      return (<Polyline {...p} points="6 9 12 15 18 9" />);
+    case 'chevron-up':
+      return (<Polyline {...p} points="18 15 12 9 6 15" />);
     default:
       return null;
   }

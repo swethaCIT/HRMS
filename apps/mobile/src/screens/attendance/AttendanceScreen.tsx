@@ -1,554 +1,540 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Modal, TextInput,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, ActivityIndicator,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../store';
+import { fetchAttendanceHistory, leaveApi, regularizationApi } from '../../services/api';
+import { useLivePolling } from '../../utils/useLivePolling';
+import Icon from '../../components/Icon';
+import ProgressRing from '../../components/home/ProgressRing';
+import { L, blue, indigo, amber, red, zinc } from '../../data/luma';
 
-/* ── Types ── */
-interface Session {
-  inTime: string;
-  outTime: string | null;
-}
+/* ── Category a calendar day falls into, derived entirely from real records ──
+ * The Attendance API's status enum (present/absent/half_day/late/wfh) has no
+ * "leave" or "week off" value — those are inferred client-side from the
+ * (already real) Leaves API and the calendar itself, same as the rest of the
+ * app already does (see DashboardScreen's week-presence strip). */
+type DayCategory = 'office' | 'wfh' | 'leave' | 'absent' | 'weekoff' | 'future' | 'pending';
 
-interface DayEntry {
+const CATEGORY_META: Record<DayCategory, { label: string; color: string; bg: string }> = {
+  office:  { label: 'Office',     color: blue[500],  bg: blue[50] },
+  wfh:     { label: 'WFH',        color: indigo[500], bg: indigo[50] },
+  leave:   { label: 'Leave',      color: amber[600],  bg: amber[50] },
+  absent:  { label: 'Absent',     color: red[600],    bg: red[50] },
+  weekoff: { label: 'Week off',   color: zinc[400],   bg: zinc[100] },
+  future:  { label: '',           color: zinc[300],   bg: zinc[50] },
+  pending: { label: 'Not marked', color: zinc[400],   bg: zinc[100] },
+};
+
+interface DayInfo {
   date: Date;
-  sessions: Session[];
-  totalMins: number;
-  firstIn: string;
-  lastOut: string | null;
-  status: 'ON TIME' | 'LATE' | 'WFH';
-  type: 'office' | 'wfh' | 'leave' | 'weekend';
+  category: DayCategory;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  late?: boolean;
 }
 
-interface RegRequest {
-  id: string;
-  dateStr: string;
-  inTime: string;
-  outTime: string;
-  reason: string;
-  status: 'Pending' | 'Approved' | 'Rejected';
-}
-
-/* ── Helpers ── */
-function timeToMins(t: string): number {
-  const parts = t.split(' ');
-  const [h, m] = parts[0].split(':').map(Number);
-  const period = parts[1];
-  let hrs = h % 12;
-  if (period === 'PM') hrs += 12;
-  return hrs * 60 + m;
-}
-
-function minsToHM(mins: number): string {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m > 0 ? `${h}h ${m}m` : `${h}h`;
-}
-
+/* ── Date helpers ── */
 function dk(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-
-function dayLabel(d: Date): string {
-  const days   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
-}
-
-function rangeLabel(s: Date, e: Date): string {
-  const mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  return `${s.getDate()} ${mo[s.getMonth()]} – ${e.getDate()} ${mo[e.getMonth()]}`;
-}
-
+function sameDay(a: Date, b: Date) { return dk(a) === dk(b); }
 function getWeekStart(d: Date): Date {
   const date = new Date(d);
-  const day  = date.getDay();
+  const day = date.getDay();
   date.setDate(date.getDate() - (day === 0 ? 6 : day - 1));
   date.setHours(0, 0, 0, 0);
   return date;
 }
-
-function addWeeks(d: Date, n: number): Date {
-  const r = new Date(d);
-  r.setDate(r.getDate() + n * 7);
-  return r;
+function addDays(d: Date, n: number) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
+function addWeeks(d: Date, n: number) { return addDays(d, n * 7); }
+function fmtTime(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+function minsToHM(mins: number): string {
+  const h = Math.floor(mins / 60), m = Math.round(mins % 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+function hoursBetween(inIso?: string | null, outIso?: string | null): number | null {
+  if (!inIso || !outIso) return null;
+  const a = new Date(inIso).getTime(), b = new Date(outIso).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+  return (b - a) / 60000;
+}
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTHS_FULL  = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DAY_LABELS   = ['S','M','T','W','T','F','S'];
+function dayLabel(d: Date) { return `${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]}, ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`; }
+function rangeLabel(s: Date, e: Date) { return `${s.getDate()} ${MONTHS_SHORT[s.getMonth()]} – ${e.getDate()} ${MONTHS_SHORT[e.getMonth()]}`; }
+function calendarGrid(year: number, month: number): { date: Date; cur: boolean }[] {
+  const first = new Date(year, month, 1).getDay();
+  const total = new Date(year, month + 1, 0).getDate();
+  const prevTotal = new Date(year, month, 0).getDate();
+  const days: { date: Date; cur: boolean }[] = [];
+  for (let i = first - 1; i >= 0; i--) days.push({ date: new Date(year, month - 1, prevTotal - i), cur: false });
+  for (let d = 1; d <= total; d++) days.push({ date: new Date(year, month, d), cur: true });
+  let nx = 1;
+  while (days.length % 7 !== 0) days.push({ date: new Date(year, month + 1, nx++), cur: false });
+  return days;
 }
 
-/* ── Mock attendance sessions (replace with API data) ── */
-const SESSION_MAP: Record<string, Session[]> = {
-  '2026-06-22': [
-    { inTime: '09:14 AM', outTime: '01:15 PM' },
-    { inTime: '02:00 PM', outTime: '06:45 PM' },
-  ],
-  '2026-06-23': [
-    { inTime: '08:05 AM', outTime: '06:12 PM' },
-  ],
-  '2026-06-24': [
-    { inTime: '09:00 AM', outTime: '11:45 AM' },
-    { inTime: '12:30 PM', outTime: '04:00 PM' },
-    { inTime: '04:20 PM', outTime: '06:30 PM' },
-  ],
-  '2026-06-25': [
-    { inTime: '09:30 AM', outTime: '06:00 PM' },
-  ],
-  '2026-06-26': [
-    { inTime: '09:10 AM', outTime: '05:45 PM' },
-  ],
-  '2026-06-15': [{ inTime: '09:05 AM', outTime: '06:20 PM' }],
-  '2026-06-16': [
-    { inTime: '10:15 AM', outTime: '01:00 PM' },
-    { inTime: '01:45 PM', outTime: '07:10 PM' },
-  ],
-  '2026-06-17': [{ inTime: '09:00 AM', outTime: '05:45 PM' }],
-  '2026-06-18': [{ inTime: '09:10 AM', outTime: '06:00 PM' }],
-  '2026-06-19': [{ inTime: '09:20 AM', outTime: '06:15 PM' }],
-};
-
-function buildEntry(date: Date): DayEntry {
-  const day = date.getDay();
-  if (day === 0 || day === 6) {
-    return { date, sessions: [], totalMins: 0, firstIn: '', lastOut: null, status: 'ON TIME', type: 'weekend' };
-  }
-  const sessions = SESSION_MAP[dk(date)] ?? [];
-  const totalMins = sessions.reduce((sum, s) => {
-    if (!s.outTime) return sum;
-    return sum + timeToMins(s.outTime) - timeToMins(s.inTime);
-  }, 0);
-  const firstIn  = sessions[0]?.inTime ?? '';
-  const lastOut  = sessions[sessions.length - 1]?.outTime ?? null;
-  const isLate   = sessions.length > 0 && timeToMins(sessions[0].inTime) > timeToMins('09:30 AM');
-  return {
-    date, sessions, totalMins,
-    firstIn, lastOut,
-    status: isLate ? 'LATE' : 'ON TIME',
-    type: 'office',
-  };
-}
-
-/* ── Mock regularization data ── */
-const INITIAL_REG: RegRequest[] = [
-  {
-    id: '1', dateStr: '17 Jun 2026',
-    inTime: '09:00 AM', outTime: '06:00 PM',
-    reason: 'Forgot to punch out after field visit',
-    status: 'Approved',
-  },
-  {
-    id: '2', dateStr: '10 Jun 2026',
-    inTime: '09:00 AM', outTime: '07:30 PM',
-    reason: 'System glitch — attendance not recorded',
-    status: 'Pending',
-  },
-  {
-    id: '3', dateStr: '05 Jun 2026',
-    inTime: '09:15 AM', outTime: '06:15 PM',
-    reason: 'Biometric machine not working',
-    status: 'Rejected',
-  },
-];
-
-/* ════════════════════════════════════════════════════════ */
 export default function AttendanceScreen({ navigation }: any) {
-  const today = new Date();
-  const [activeTab, setActiveTab] = useState<'attendance' | 'regularization'>('attendance');
-  const [viewMode, setViewMode]   = useState<'weekly' | 'monthly' | 'quarterly'>('weekly');
-  const [wkStart, setWkStart]     = useState(() => getWeekStart(today));
-  const [expanded, setExpanded]   = useState<Set<string>>(new Set());
-  const [regList, setRegList]     = useState<RegRequest[]>(INITIAL_REG);
-  const [showModal, setShowModal] = useState(false);
-  const [form, setForm]           = useState({ dateStr: '', inTime: '', outTime: '', reason: '' });
+  const employee = useSelector((s: RootState) => s.auth.employee);
+  const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }, []);
 
-  const weekDays = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(wkStart);
-      d.setDate(d.getDate() + i);
-      return d;
-    }),
-    [wkStart],
+  const [activeTab, setActiveTab] = useState<'attendance' | 'regularization'>('attendance');
+  const [view, setView] = useState<'weekly' | 'monthly' | 'yearly'>('weekly');
+
+  const [weekStart, setWeekStart] = useState(() => getWeekStart(today));
+  const [monthCursor, setMonthCursor] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }));
+  const [yearCursor, setYearCursor] = useState(() => today.getFullYear());
+
+  const [records, setRecords] = useState<any[]>([]);
+  const [recordsState, setRecordsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [leaveDates, setLeaveDates] = useState<Set<string>>(new Set());
+
+  const [regList, setRegList] = useState<any[]>([]);
+  const [regState, setRegState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [regFilter, setRegFilter] = useState<'all' | 'pending' | 'approved'>('all');
+
+  /* Real attendance history — no sample sessions. A day with no record and no
+   * approved leave is either a week-off (calendar fact) or, for a past
+   * weekday, genuinely absent; today with no record yet is "not marked" rather
+   * than assumed absent before the day is over. */
+  const loadAttendance = useCallback(async () => {
+    if (!employee?.id) { setRecords([]); setRecordsState('ready'); return; }
+    try {
+      const rows = await fetchAttendanceHistory(employee.id);
+      setRecords(rows);
+      setRecordsState('ready');
+    } catch {
+      setRecords([]);
+      setRecordsState('error');
+    }
+  }, [employee?.id]);
+
+  const loadLeaves = useCallback(async () => {
+    if (!employee?.id) return;
+    try {
+      const { data } = await leaveApi.getByEmployee(employee.id);
+      const set = new Set<string>();
+      (Array.isArray(data) ? data : [])
+        .filter((l: any) => l.status === 'approved')
+        .forEach((l: any) => {
+          let d = new Date(l.startDate);
+          const end = new Date(l.endDate);
+          for (let guard = 0; d <= end && guard < 366; guard++) { set.add(dk(d)); d = addDays(d, 1); }
+        });
+      setLeaveDates(set);
+    } catch { /* keep whatever we already have */ }
+  }, [employee?.id]);
+
+  const loadRegularizations = useCallback(async () => {
+    if (!employee?.id) { setRegList([]); setRegState('ready'); return; }
+    try {
+      const { data } = await regularizationApi.getByEmployee(employee.id);
+      setRegList(Array.isArray(data) ? data : []);
+      setRegState('ready');
+    } catch {
+      setRegList([]);
+      setRegState('error');
+    }
+  }, [employee?.id]);
+
+  useLivePolling(useCallback(() => {
+    loadAttendance(); loadLeaves(); loadRegularizations();
+  }, [loadAttendance, loadLeaves, loadRegularizations]));
+
+  const recordsByDate = useMemo(() => {
+    const map: Record<string, any> = {};
+    for (const r of records) {
+      const d = new Date(r.date);
+      if (!Number.isNaN(d.getTime())) map[dk(d)] = r;
+    }
+    return map;
+  }, [records]);
+
+  const categorize = useCallback((date: Date): DayInfo => {
+    const key = dk(date);
+    const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+    const isFuture = date > today;
+    const rec = recordsByDate[key];
+    if (rec) {
+      if (rec.status === 'wfh') return { date, category: 'wfh', checkIn: rec.checkIn, checkOut: rec.checkOut };
+      if (rec.status === 'absent') return { date, category: 'absent' };
+      return { date, category: 'office', checkIn: rec.checkIn, checkOut: rec.checkOut, late: rec.status === 'late' };
+    }
+    if (leaveDates.has(key)) return { date, category: 'leave' };
+    if (isWeekend) return { date, category: 'weekoff' };
+    if (isFuture) return { date, category: 'future' };
+    if (sameDay(date, today)) return { date, category: 'pending' };
+    return { date, category: 'absent' };
+  }, [recordsByDate, leaveDates, today]);
+
+  /* ═══════ Weekly ═══════ */
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+  const weekInfo  = useMemo(() => weekDays.map(categorize), [weekDays, categorize]);
+  const weekEnd    = weekDays[6];
+  const weekCounts = useMemo(() => ({
+    office: weekInfo.filter(d => d.category === 'office').length,
+    wfh:    weekInfo.filter(d => d.category === 'wfh').length,
+    leave:  weekInfo.filter(d => d.category === 'leave').length,
+  }), [weekInfo]);
+  const weekTotalMins = useMemo(() => weekInfo.reduce((sum, d) => sum + (hoursBetween(d.checkIn, d.checkOut) ?? 0), 0), [weekInfo]);
+
+  /* ═══════ Monthly ═══════ */
+  const monthGrid = useMemo(() => calendarGrid(monthCursor.year, monthCursor.month), [monthCursor]);
+  const monthDayInfos = useMemo(
+    () => monthGrid.filter(c => c.cur).map(c => categorize(c.date)),
+    [monthGrid, categorize],
+  );
+  const monthCounts = useMemo(() => ({
+    office:  monthDayInfos.filter(d => d.category === 'office').length,
+    wfh:     monthDayInfos.filter(d => d.category === 'wfh').length,
+    leave:   monthDayInfos.filter(d => d.category === 'leave').length,
+    absent:  monthDayInfos.filter(d => d.category === 'absent').length,
+  }), [monthDayInfos]);
+  const monthConsidered = monthCounts.office + monthCounts.wfh + monthCounts.leave + monthCounts.absent;
+  const monthPresentPct = monthConsidered > 0 ? Math.round(((monthCounts.office + monthCounts.wfh) / monthConsidered) * 100) : 0;
+
+  /* ═══════ Yearly ═══════ */
+  const yearMonths = useMemo(() => {
+    return Array.from({ length: 12 }, (_, m) => {
+      const infos = calendarGrid(yearCursor, m).filter(c => c.cur).map(c => categorize(c.date));
+      const considered = infos.filter(d => ['office', 'wfh', 'leave', 'absent'].includes(d.category)).length;
+      const present = infos.filter(d => d.category === 'office' || d.category === 'wfh').length;
+      return { month: m, considered, pct: considered > 0 ? Math.round((present / considered) * 100) : null };
+    });
+  }, [yearCursor, categorize]);
+  const yearTotals = useMemo(() => {
+    const all = Array.from({ length: 12 }, (_, m) => calendarGrid(yearCursor, m).filter(c => c.cur).map(c => categorize(c.date))).flat();
+    const office = all.filter(d => d.category === 'office').length;
+    const wfh = all.filter(d => d.category === 'wfh').length;
+    const leave = all.filter(d => d.category === 'leave').length;
+    const considered = all.filter(d => ['office', 'wfh', 'leave', 'absent'].includes(d.category)).length;
+    const present = office + wfh;
+    return { office, wfh, leave, pct: considered > 0 ? Math.round((present / considered) * 100) : 0 };
+  }, [yearCursor, categorize]);
+
+  const filteredRegs = useMemo(
+    () => (regFilter === 'all' ? regList : regList.filter(r => r.status === regFilter)),
+    [regList, regFilter],
   );
 
-  const entries     = useMemo(() => weekDays.map(buildEntry), [weekDays]);
-  const weekEnd     = weekDays[6];
-  const officeDays  = entries.filter(e => e.type === 'office' && e.sessions.length > 0).length;
-  const wfhDays     = entries.filter(e => e.type === 'wfh').length;
-  const leaveDays   = entries.filter(e => e.type === 'leave').length;
-  const totalWkMins = entries.reduce((sum, e) => sum + e.totalMins, 0);
+  const noEmployee = !employee?.id;
 
-  function toggleDay(key: string) {
-    setExpanded(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  }
-
-  function submitReg() {
-    if (!form.dateStr || !form.inTime || !form.outTime || !form.reason.trim()) return;
-    const newReq: RegRequest = {
-      id: String(Date.now()),
-      dateStr: form.dateStr,
-      inTime: form.inTime,
-      outTime: form.outTime,
-      reason: form.reason,
-      status: 'Pending',
-    };
-    setRegList(prev => [newReq, ...prev]);
-    setForm({ dateStr: '', inTime: '', outTime: '', reason: '' });
-    setShowModal(false);
-  }
-
-  /* ── Render ── */
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      {/* ── Header ── */}
-      <View style={s.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-          {navigation?.canGoBack?.() && (
-            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={s.headerBack}>←</Text>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.header}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            {navigation?.canGoBack?.() && (
+              <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Icon name="chevron-left" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            )}
+            <Text style={s.headerTitle}>Timesheet</Text>
+          </View>
+          <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation?.navigate('Notifications')}>
+            <Icon name="bell" size={17} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={s.tabBar}>
+          {(['attendance', 'regularization'] as const).map(tab => (
+            <TouchableOpacity key={tab} style={[s.tabItem, activeTab === tab && s.tabItemActive]} onPress={() => setActiveTab(tab)}>
+              <Text style={[s.tabText, activeTab === tab && s.tabTextActive]}>{tab === 'attendance' ? 'Attendance' : 'Regularization'}</Text>
             </TouchableOpacity>
-          )}
-          <Text style={s.headerTitle}>Timesheet</Text>
+          ))}
         </View>
-        <View style={s.headerIcons}>
-          <TouchableOpacity style={s.bellWrap} onPress={() => navigation?.navigate('Notifications')}>
-            <Text style={{ fontSize: 18 }}>🔔</Text>
-            <View style={s.bellDot} />
-          </TouchableOpacity>
+      </LinearGradient>
+
+      {noEmployee ? (
+        <View style={[s.blankCard, { marginTop: 16 }]}>
+          <Text style={s.blankTitle}>No employee profile</Text>
+          <Text style={s.blankBody}>Attendance needs a signed-in employee profile to load your records.</Text>
         </View>
-      </View>
-
-      {/* ── Sub-tabs ── */}
-      <View style={s.tabBar}>
-        {(['attendance', 'regularization'] as const).map(tab => (
-          <TouchableOpacity
-            key={tab}
-            style={[s.tabItem, activeTab === tab && s.tabItemActive]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text style={[s.tabText, activeTab === tab && s.tabTextActive]}>
-              {tab === 'attendance' ? 'Attendance' : 'Regularization'}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* ── Attendance Tab ── */}
-      {activeTab === 'attendance' && (
+      ) : activeTab === 'attendance' ? (
         <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
-          {/* View mode pills */}
+          {/* View mode segmented control */}
           <View style={s.pillsWrap}>
-            {(['weekly', 'monthly', 'quarterly'] as const).map(mode => (
-              <TouchableOpacity
-                key={mode}
-                style={[s.pill, viewMode === mode && s.pillActive]}
-                onPress={() => setViewMode(mode)}
-              >
-                <Text style={[s.pillText, viewMode === mode && s.pillTextActive]}>
-                  {mode.charAt(0).toUpperCase() + mode.slice(1)}
-                </Text>
+            {(['weekly', 'monthly', 'yearly'] as const).map(mode => (
+              <TouchableOpacity key={mode} style={[s.pill, view === mode && s.pillActive]} onPress={() => setView(mode)}>
+                <Text style={[s.pillText, view === mode && s.pillTextActive]}>{mode[0].toUpperCase() + mode.slice(1)}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          {/* Week navigator */}
-          <View style={s.weekNav}>
-            <TouchableOpacity
-              onPress={() => setWkStart(d => addWeeks(d, -1))}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Text style={s.navArrow}>‹</Text>
-            </TouchableOpacity>
-            <View style={s.navCenter}>
-              <Text style={{ fontSize: 14 }}>📅</Text>
-              <Text style={s.navLabel}>{rangeLabel(wkStart, weekEnd)}</Text>
+          {recordsState === 'loading' && (
+            <View style={s.card}><ActivityIndicator color={L.primary} /></View>
+          )}
+          {recordsState === 'error' && (
+            <View style={[s.card, s.statusCardWarning]}>
+              <Icon name="alert-triangle" size={20} color={L.warning.fg} />
+              <Text style={[s.blankTitle, { color: L.warning.fg, marginTop: 6 }]}>Could not load your attendance</Text>
+              <Text style={s.blankBody}>Pull down or come back shortly — nothing below is real until it loads.</Text>
             </View>
-            <TouchableOpacity
-              onPress={() => setWkStart(d => addWeeks(d, 1))}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Text style={s.navArrow}>›</Text>
-            </TouchableOpacity>
-          </View>
+          )}
 
-          {/* Summary chips */}
-          <View style={s.summaryRow}>
-            <View style={s.summaryChip}>
-              <View style={[s.dot, { backgroundColor: '#4F46E5' }]} />
-              <Text style={s.chipText}>Office: {officeDays}</Text>
-            </View>
-            <View style={s.summaryChip}>
-              <View style={[s.dot, { backgroundColor: '#10B981' }]} />
-              <Text style={s.chipText}>WFH: {wfhDays}</Text>
-            </View>
-            <View style={s.summaryChip}>
-              <View style={[s.dot, { backgroundColor: '#EF4444' }]} />
-              <Text style={s.chipText}>Leave: {leaveDays}</Text>
-            </View>
-          </View>
-
-          {/* Total hours this week */}
-          <View style={s.totalCard}>
-            <View style={s.totalLeft}>
-              <Text style={{ fontSize: 28 }}>⏱</Text>
-              <View>
-                <Text style={s.totalLabel}>Total hours this week</Text>
-                <Text style={s.totalValue}>{totalWkMins > 0 ? minsToHM(totalWkMins) : '—'}</Text>
+          {recordsState === 'ready' && view === 'weekly' && (
+            <>
+              <View style={s.weekNav}>
+                <TouchableOpacity onPress={() => setWeekStart(d => addWeeks(d, -1))} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Icon name="chevron-left" size={20} color={zinc[700]} />
+                </TouchableOpacity>
+                <View style={s.navCenter}>
+                  <Icon name="calendar" size={14} color={zinc[500]} />
+                  <Text style={s.navLabel}>{rangeLabel(weekStart, weekEnd)}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setWeekStart(d => addWeeks(d, 1))} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Icon name="chevron-right" size={20} color={zinc[700]} />
+                </TouchableOpacity>
               </View>
-            </View>
-            <View style={s.totalRight}>
-              <Text style={s.totalTarget}>Target 40h</Text>
-              <View style={s.pctBadge}>
-                <Text style={s.pctText}>
-                  {totalWkMins > 0 ? `${Math.min(100, Math.round(totalWkMins / 2400 * 100))}%` : '0%'}
-                </Text>
+
+              <View style={s.summaryRow}>
+                <View style={s.summaryChip}><View style={[s.dot, { backgroundColor: CATEGORY_META.office.color }]} /><Text style={s.chipText}>Office: {weekCounts.office}</Text></View>
+                <View style={s.summaryChip}><View style={[s.dot, { backgroundColor: CATEGORY_META.wfh.color }]} /><Text style={s.chipText}>WFH: {weekCounts.wfh}</Text></View>
+                <View style={s.summaryChip}><View style={[s.dot, { backgroundColor: CATEGORY_META.leave.color }]} /><Text style={s.chipText}>Leave: {weekCounts.leave}</Text></View>
               </View>
-            </View>
-          </View>
 
-          {/* Policy banner */}
-          <View style={s.policyBanner}>
-            <Text style={{ fontSize: 14 }}>ℹ️</Text>
-            <Text style={s.policyText}>
-              Full-time Work from Office policy applies to your current work week.
-            </Text>
-          </View>
-
-          {/* Day entries */}
-          {entries.map((entry, idx) => {
-            /* Weekend divider — render once for Saturday */
-            if (entry.type === 'weekend' && entry.date.getDay() === 6) {
-              const sun = entries[idx + 1];
-              const mo  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-              return (
-                <View key={dk(entry.date)} style={s.weekendRow}>
-                  <View style={s.weekendLine} />
-                  <View style={s.weekendChip}>
-                    <Text style={{ fontSize: 11 }}>📅</Text>
-                    <Text style={s.weekendText}>
-                      Weekend ({entry.date.getDate()} – {sun?.date.getDate()} {mo[entry.date.getMonth()]})
-                    </Text>
-                  </View>
-                  <View style={s.weekendLine} />
-                </View>
-              );
-            }
-            if (entry.type === 'weekend' || entry.sessions.length === 0) return null;
-
-            const key        = dk(entry.date);
-            const isExpanded = expanded.has(key);
-
-            return (
-              <TouchableOpacity
-                key={key}
-                style={s.dayCard}
-                onPress={() => toggleDay(key)}
-                activeOpacity={0.85}
-              >
-                {/* Date + status */}
-                <View style={s.dayHeader}>
-                  <Text style={s.dayDate}>{dayLabel(entry.date)}</Text>
-                  <View style={[
-                    s.statusBadge,
-                    entry.status === 'LATE' && s.statusLate,
-                    entry.status === 'WFH'  && s.statusWfh,
-                  ]}>
-                    <Text style={[
-                      s.statusText,
-                      entry.status === 'LATE' && s.statusTextLate,
-                      entry.status === 'WFH'  && s.statusTextWfh,
-                    ]}>
-                      {entry.status}
-                    </Text>
+              <View style={s.totalCard}>
+                <View style={s.totalLeft}>
+                  <View style={s.totalIconWrap}><Icon name="hourglass" size={20} color="#FFF" /></View>
+                  <View>
+                    <Text style={s.totalLabel}>Total hours this week</Text>
+                    <Text style={s.totalValue}>{weekTotalMins > 0 ? minsToHM(weekTotalMins) : '—'}</Text>
                   </View>
                 </View>
+                <View style={s.totalRight}>
+                  <Text style={s.totalTarget}>Target 40h</Text>
+                  <View style={s.pctBadge}><Text style={s.pctText}>{weekTotalMins > 0 ? `${Math.min(100, Math.round(weekTotalMins / 2400 * 100))}%` : '0%'}</Text></View>
+                </View>
+              </View>
 
-                {/* First IN → Last OUT + total */}
-                <View style={s.timeRow}>
-                  <Text style={s.timeIn}>{entry.firstIn}</Text>
-                  <View style={s.arrow}>
-                    <View style={s.arrowLine} />
-                    <Text style={s.arrowHead}>→</Text>
+              {employee?.workMode && (
+                <View style={s.policyBanner}>
+                  <Icon name="check-square" size={14} color={L.success.fg} />
+                  <Text style={s.policyText}>Your work arrangement is <Text style={{ fontWeight: '700' }}>{employee.workMode}</Text>.</Text>
+                </View>
+              )}
+
+              {weekInfo.map((info, idx) => {
+                if (info.category === 'weekoff' && info.date.getDay() === 6) {
+                  const sun = weekInfo[idx + 1];
+                  return (
+                    <View key={dk(info.date)} style={s.weekendRow}>
+                      <View style={s.weekendLine} />
+                      <View style={s.weekendChip}>
+                        <Icon name="calendar" size={11} color={zinc[500]} />
+                        <Text style={s.weekendText}>Weekend ({info.date.getDate()} – {sun?.date.getDate()} {MONTHS_SHORT[info.date.getMonth()]})</Text>
+                      </View>
+                      <View style={s.weekendLine} />
+                    </View>
+                  );
+                }
+                if (info.category === 'weekoff') return null;
+
+                const meta = CATEGORY_META[info.category];
+                const mins = hoursBetween(info.checkIn, info.checkOut);
+                return (
+                  <View key={dk(info.date)} style={s.dayCard}>
+                    <View style={s.dayHeader}>
+                      <Text style={s.dayDate}>{dayLabel(info.date)}</Text>
+                      <View style={[s.statusBadge, { backgroundColor: meta.bg }]}>
+                        <Text style={[s.statusText, { color: meta.color }]}>{info.late ? 'LATE' : meta.label.toUpperCase()}</Text>
+                      </View>
+                    </View>
+                    {(info.category === 'office' || info.category === 'wfh') ? (
+                      <View style={s.timeRow}>
+                        <Text style={s.timeIn}>{fmtTime(info.checkIn) ?? '—'}</Text>
+                        <View style={s.arrow}><View style={s.arrowLine} /><Icon name="chevron-right" size={12} color={zinc[400]} /></View>
+                        <Text style={s.timeOut}>{fmtTime(info.checkOut) ?? 'Still in'}</Text>
+                        {mins != null && <View style={s.totalBadge}><Text style={s.totalBadgeText}>{minsToHM(mins)}</Text></View>}
+                      </View>
+                    ) : (
+                      <Text style={s.dayNote}>
+                        {info.category === 'leave' ? 'On approved leave.'
+                          : info.category === 'pending' ? 'Not punched in yet today.'
+                          : info.category === 'future' ? 'Upcoming.'
+                          : 'No attendance recorded for this day.'}
+                      </Text>
+                    )}
                   </View>
-                  <Text style={s.timeOut}>{entry.lastOut ?? '—'}</Text>
-                  <View style={s.totalBadge}>
-                    <Text style={s.totalBadgeText}>{minsToHM(entry.totalMins)}</Text>
+                );
+              })}
+            </>
+          )}
+
+          {recordsState === 'ready' && view === 'monthly' && (
+            <>
+              <View style={s.weekNav}>
+                <TouchableOpacity onPress={() => setMonthCursor(({ year, month }) => month === 0 ? { year: year - 1, month: 11 } : { year, month: month - 1 })} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Icon name="chevron-left" size={20} color={zinc[700]} />
+                </TouchableOpacity>
+                <Text style={s.monthLabel}>{MONTHS_FULL[monthCursor.month]} {monthCursor.year}</Text>
+                <TouchableOpacity onPress={() => setMonthCursor(({ year, month }) => month === 11 ? { year: year + 1, month: 0 } : { year, month: month + 1 })} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Icon name="chevron-right" size={20} color={zinc[700]} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={s.card}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+                  <ProgressRing progress={monthPresentPct / 100} size={104} strokeWidth={9} progressColor={L.primary} centerLabel={`${monthPresentPct}%`} centerSubLabel="PRESENT" />
+                  <View style={{ flex: 1, gap: 10 }}>
+                    {[
+                      { key: 'office', label: 'Office' }, { key: 'wfh', label: 'Work from home' },
+                      { key: 'leave', label: 'Leave' }, { key: 'absent', label: 'Absent' },
+                    ].map(row => (
+                      <View key={row.key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <View style={[s.dot, { backgroundColor: CATEGORY_META[row.key as DayCategory].color }]} />
+                          <Text style={s.legendRowLabel}>{row.label}</Text>
+                        </View>
+                        <Text style={s.legendRowVal}>{monthCounts[row.key as keyof typeof monthCounts]} days</Text>
+                      </View>
+                    ))}
                   </View>
                 </View>
+              </View>
 
-                {/* Expanded sessions */}
-                {isExpanded && (
-                  <View style={s.sessionsWrap}>
-                    <View style={s.sectionDiv} />
-                    <Text style={s.sessionsHeader}>ALL SESSIONS ({entry.sessions.length})</Text>
-                    {entry.sessions.map((sess, si) => {
-                      const dur     = sess.outTime ? timeToMins(sess.outTime) - timeToMins(sess.inTime) : null;
-                      const isFirst = si === 0;
-                      const isLast  = si === entry.sessions.length - 1;
+              <View style={s.card}>
+                <View style={s.dayLabelRow}>
+                  {DAY_LABELS.map((d, i) => <View key={i} style={s.dayLabelCell}><Text style={s.dayLabelText}>{d}</Text></View>)}
+                </View>
+                {Array.from({ length: monthGrid.length / 7 }, (_, ri) => (
+                  <View key={ri} style={s.gridRow}>
+                    {monthGrid.slice(ri * 7, ri * 7 + 7).map((cell, ci) => {
+                      const info = categorize(cell.date);
+                      const meta = CATEGORY_META[info.category];
+                      const isToday = sameDay(cell.date, today);
                       return (
-                        <View key={si} style={s.sessionItem}>
-                          <View style={s.connectorWrap}>
-                            <View style={[s.connDot, isFirst && s.connDotFirst, isLast && s.connDotLast]} />
-                            {!isLast && <View style={s.connLine} />}
+                        <View key={ci} style={s.gridCell}>
+                          <View style={[s.gridCircle, isToday && s.gridCircleToday]}>
+                            <Text style={[s.gridDayNum, !cell.cur && { color: zinc[300] }, isToday && { color: L.primaryText, fontWeight: '800' }]}>{cell.date.getDate()}</Text>
                           </View>
-                          <View style={s.sessionBody}>
-                            <View style={s.sessionMeta}>
-                              <Text style={s.sessionLabel}>
-                                {isFirst ? 'First In' : isLast ? 'Last Out' : `Session ${si + 1}`}
-                              </Text>
-                              {dur !== null && (
-                                <Text style={s.sessionDur}>{minsToHM(dur)}</Text>
-                              )}
-                            </View>
-                            <View style={s.sessionTimesRow}>
-                              <Text style={s.sIn}>{sess.inTime}</Text>
-                              <Text style={s.sArrow}> → </Text>
-                              <Text style={[s.sOut, !sess.outTime && s.sOutActive]}>
-                                {sess.outTime ?? 'Still In'}
-                              </Text>
-                            </View>
-                          </View>
+                          {cell.cur && !!meta.label && <View style={[s.gridDot, { backgroundColor: meta.color }]} />}
                         </View>
                       );
                     })}
                   </View>
-                )}
-
-                {/* Expand / collapse hint */}
-                <View style={s.expandHint}>
-                  <View style={s.expandLine} />
-                  <Text style={s.expandText}>
-                    {isExpanded
-                      ? '▲  hide'
-                      : `▼  ${entry.sessions.length} session${entry.sessions.length > 1 ? 's' : ''}`}
-                  </Text>
-                  <View style={s.expandLine} />
+                ))}
+                <View style={s.legend}>
+                  {(['office', 'wfh', 'leave', 'absent', 'weekoff'] as DayCategory[]).map(cat => (
+                    <View key={cat} style={s.chip}><View style={[s.dot, { backgroundColor: CATEGORY_META[cat].color }]} /><Text style={s.chipText}>{CATEGORY_META[cat].label}</Text></View>
+                  ))}
                 </View>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      {/* ── Regularization Tab ── */}
-      {activeTab === 'regularization' && (
-        <View style={{ flex: 1 }}>
-          <ScrollView
-            style={s.scroll}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 100 }}
-          >
-            {regList.length === 0 && (
-              <View style={s.emptyWrap}>
-                <Text style={{ fontSize: 36 }}>📋</Text>
-                <Text style={s.emptyText}>No regularization requests yet</Text>
               </View>
-            )}
-            {regList.map(req => (
-              <View key={req.id} style={s.regCard}>
-                <View style={s.regHeader}>
-                  <View>
-                    <Text style={s.regDate}>{req.dateStr}</Text>
-                    <View style={s.regTimes}>
-                      <Text style={s.regTime}>{req.inTime}</Text>
-                      <Text style={s.regSep}> → </Text>
-                      <Text style={s.regTime}>{req.outTime}</Text>
-                    </View>
-                  </View>
-                  <View style={[
-                    s.regBadge,
-                    req.status === 'Approved' && s.regBadgeApproved,
-                    req.status === 'Rejected' && s.regBadgeRejected,
-                  ]}>
-                    <Text style={[
-                      s.regBadgeText,
-                      req.status === 'Approved' && s.regBadgeTextApproved,
-                      req.status === 'Rejected' && s.regBadgeTextRejected,
-                    ]}>
-                      {req.status}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={s.regReason} numberOfLines={2}>{req.reason}</Text>
-              </View>
-            ))}
-          </ScrollView>
+            </>
+          )}
 
-          {/* FAB */}
-          <View style={s.fabWrap}>
-            <TouchableOpacity style={s.fab} onPress={() => setShowModal(true)}>
-              <Text style={s.fabText}>+ New Regularization Request</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* New Regularization Modal */}
-          <Modal visible={showModal} transparent animationType="slide">
-            <TouchableOpacity
-              style={s.modalOverlay}
-              activeOpacity={1}
-              onPress={() => setShowModal(false)}
-            >
-              <View style={s.modalSheet}>
-                <View style={s.sheetHandle} />
-                <Text style={s.sheetTitle}>New Regularization</Text>
-
-                <Text style={s.modalLabel}>Date (e.g. 27 Jun 2026)</Text>
-                <TextInput
-                  style={s.modalInput}
-                  placeholder="27 Jun 2026"
-                  placeholderTextColor="#9CA3AF"
-                  value={form.dateStr}
-                  onChangeText={v => setForm(f => ({ ...f, dateStr: v }))}
-                />
-
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.modalLabel}>In Time</Text>
-                    <TextInput
-                      style={s.modalInput}
-                      placeholder="09:00 AM"
-                      placeholderTextColor="#9CA3AF"
-                      value={form.inTime}
-                      onChangeText={v => setForm(f => ({ ...f, inTime: v }))}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.modalLabel}>Out Time</Text>
-                    <TextInput
-                      style={s.modalInput}
-                      placeholder="06:00 PM"
-                      placeholderTextColor="#9CA3AF"
-                      value={form.outTime}
-                      onChangeText={v => setForm(f => ({ ...f, outTime: v }))}
-                    />
-                  </View>
-                </View>
-
-                <Text style={s.modalLabel}>Reason</Text>
-                <TextInput
-                  style={[s.modalInput, { minHeight: 80, textAlignVertical: 'top' }]}
-                  placeholder="Explain why regularization is needed..."
-                  placeholderTextColor="#9CA3AF"
-                  value={form.reason}
-                  onChangeText={v => setForm(f => ({ ...f, reason: v }))}
-                  multiline
-                />
-
-                <TouchableOpacity
-                  style={[
-                    s.submitBtn,
-                    (!form.dateStr || !form.inTime || !form.outTime || !form.reason.trim()) && s.submitBtnOff,
-                  ]}
-                  onPress={submitReg}
-                >
-                  <Text style={s.submitText}>Submit Request</Text>
+          {recordsState === 'ready' && view === 'yearly' && (
+            <>
+              <View style={s.weekNav}>
+                <TouchableOpacity onPress={() => setYearCursor(y => y - 1)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Icon name="chevron-left" size={20} color={zinc[700]} />
+                </TouchableOpacity>
+                <Text style={s.monthLabel}>{yearCursor}</Text>
+                <TouchableOpacity onPress={() => setYearCursor(y => y + 1)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Icon name="chevron-right" size={20} color={zinc[700]} />
                 </TouchableOpacity>
               </View>
+
+              <View style={s.yearStatsRow}>
+                {[
+                  { label: 'Office days', value: yearTotals.office, color: CATEGORY_META.office.color },
+                  { label: 'WFH days', value: yearTotals.wfh, color: CATEGORY_META.wfh.color },
+                  { label: 'Leave days', value: yearTotals.leave, color: CATEGORY_META.leave.color },
+                  { label: 'Attendance', value: `${yearTotals.pct}%`, color: L.primary },
+                ].map(stat => (
+                  <View key={stat.label} style={s.yearStatCard}>
+                    <Text style={[s.yearStatValue, { color: stat.color }]}>{stat.value}</Text>
+                    <Text style={s.yearStatLabel}>{stat.label}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={s.card}>
+                <Text style={s.cardTitle}>MONTH BY MONTH</Text>
+                {yearMonths.map(m => (
+                  <View key={m.month} style={s.monthRow}>
+                    <Text style={s.monthRowLabel}>{MONTHS_SHORT[m.month]}</Text>
+                    <View style={s.monthBarTrack}>
+                      {m.pct != null && <View style={[s.monthBarFill, { width: `${m.pct}%` }]} />}
+                    </View>
+                    <Text style={s.monthRowPct}>{m.pct != null ? `${m.pct}%` : '—'}</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      ) : (
+        /* ── Regularization tab ── */
+        <View style={{ flex: 1 }}>
+          <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+            <View style={[s.pillsWrap, { marginBottom: 4 }]}>
+              {(['all', 'pending', 'approved'] as const).map(f => (
+                <TouchableOpacity key={f} style={[s.pill, regFilter === f && s.pillActive]} onPress={() => setRegFilter(f)}>
+                  <Text style={[s.pillText, regFilter === f && s.pillTextActive]}>{f[0].toUpperCase() + f.slice(1)}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {regState === 'loading' && <View style={s.card}><ActivityIndicator color={L.primary} /></View>}
+            {regState === 'error' && (
+              <View style={[s.card, s.statusCardWarning]}>
+                <Icon name="alert-triangle" size={20} color={L.warning.fg} />
+                <Text style={[s.blankTitle, { color: L.warning.fg, marginTop: 6 }]}>Could not load your requests</Text>
+              </View>
+            )}
+            {regState === 'ready' && filteredRegs.length === 0 && (
+              <View style={s.emptyWrap}>
+                <Icon name="hourglass" size={30} color={zinc[300]} />
+                <Text style={s.emptyText}>No {regFilter !== 'all' ? regFilter + ' ' : ''}regularization requests</Text>
+              </View>
+            )}
+            {regState === 'ready' && filteredRegs.map(req => {
+              const statusMeta = req.status === 'approved' ? L.success : req.status === 'rejected' ? L.error : L.warning;
+              const statusIcon = req.status === 'approved' ? 'check' : req.status === 'rejected' ? 'x' : 'clock';
+              const inT = fmtTime(req.requestedCheckIn);
+              const outT = fmtTime(req.requestedCheckOut);
+              return (
+                <View key={req.id} style={s.regCard}>
+                  <View style={s.regHeader}>
+                    <View>
+                      <Text style={s.regDate}>{new Date(req.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</Text>
+                      {(inT || outT) && (
+                        <View style={s.regTimes}>
+                          <Text style={s.regTime}>{inT ?? '—'}</Text>
+                          <Text style={s.regSep}> → </Text>
+                          <Text style={s.regTime}>{outT ?? '—'}</Text>
+                        </View>
+                      )}
+                    </View>
+                    <View style={[s.regBadge, { backgroundColor: statusMeta.bg }]}>
+                      <Icon name={statusIcon as any} size={11} color={statusMeta.fg} strokeWidth={3} />
+                      <Text style={[s.regBadgeText, { color: statusMeta.fg }]}>{req.status[0].toUpperCase() + req.status.slice(1)}</Text>
+                    </View>
+                  </View>
+                  <Text style={s.regReason} numberOfLines={2}>{req.reason}</Text>
+                </View>
+              );
+            })}
+          </ScrollView>
+
+          <View style={s.fabWrap}>
+            <TouchableOpacity style={s.fab} onPress={() => navigation?.navigate('Regularization')} activeOpacity={0.85}>
+              <Icon name="plus" size={16} color="#FFF" />
+              <Text style={s.fabText}>New Regularization Request</Text>
             </TouchableOpacity>
-          </Modal>
+          </View>
         </View>
       )}
     </View>
@@ -557,223 +543,146 @@ export default function AttendanceScreen({ navigation }: any) {
 
 /* ════════════════════════════════════════════════════════ */
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
+  root: { flex: 1, backgroundColor: L.page },
 
-  /* header */
   header: {
-    backgroundColor: '#1E1B4B',
-    paddingTop: 48, paddingBottom: 14, paddingHorizontal: 20,
+    paddingTop: 48, paddingBottom: 14, paddingHorizontal: 16,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#FFF' },
-  headerBack: { fontSize: 26, color: '#FFF', fontWeight: '600' },
-  headerIcons: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bellWrap: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center', justifyContent: 'center',
+  glassIconBtn: {
+    width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder,
   },
-  bellDot: {
-    position: 'absolute', top: 5, right: 5,
-    width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444',
-    borderWidth: 1.5, borderColor: '#1E1B4B',
-  },
-  avatar: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: '#4F46E5', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: 'rgba(255,255,255,0.3)',
-  },
-  avatarText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
 
-  /* sub-tabs */
-  tabBar: {
-    backgroundColor: '#FFF',
-    flexDirection: 'row',
-    borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
-    elevation: 2,
-  },
-  tabItem: {
-    flex: 1, alignItems: 'center', paddingVertical: 13,
-    borderBottomWidth: 2.5, borderBottomColor: 'transparent',
-  },
-  tabItemActive: { borderBottomColor: '#4F46E5' },
-  tabText: { fontSize: 14, fontWeight: '500', color: '#9CA3AF' },
-  tabTextActive: { color: '#4F46E5', fontWeight: '700' },
+  tabBar: { flexDirection: 'row', paddingHorizontal: 4 },
+  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
+  tabItemActive: { borderBottomColor: '#FFFFFF' },
+  tabText: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.6)' },
+  tabTextActive: { color: '#FFFFFF', fontWeight: '700' },
 
   scroll: { flex: 1 },
 
-  /* view pills */
-  pillsWrap: {
-    flexDirection: 'row', margin: 16, marginBottom: 10,
-    backgroundColor: '#FFF', borderRadius: 12, padding: 4,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4,
-  },
-  pill:          { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 10 },
-  pillActive:    { backgroundColor: '#4F46E5' },
-  pillText:      { fontSize: 13, color: '#6B7280', fontWeight: '500' },
-  pillTextActive:{ color: '#FFF', fontWeight: '700' },
+  blankCard: { backgroundColor: L.card, borderRadius: L.radius.lg, padding: 20, marginHorizontal: 16, alignItems: 'center', gap: 6 },
+  blankTitle: { fontSize: 15, fontWeight: '700', color: L.ink, textAlign: 'center' },
+  blankBody: { fontSize: 13, color: L.sub, textAlign: 'center', lineHeight: 19 },
+  statusCardWarning: { backgroundColor: L.warning.bg, borderWidth: 1, borderColor: L.warning.border, alignItems: 'center' },
 
-  /* week nav */
+  /* segmented pills */
+  pillsWrap: {
+    flexDirection: 'row', marginHorizontal: 16, marginTop: 16, marginBottom: 10,
+    backgroundColor: L.card, borderRadius: L.radius.sm, padding: 4, ...L.shadowSubtle,
+  },
+  pill: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: L.radius.sm - 2 },
+  pillActive: { backgroundColor: L.primary },
+  pillText: { fontSize: 13, color: L.sub, fontWeight: '600' },
+  pillTextActive: { color: '#FFF', fontWeight: '700' },
+
+  /* nav */
   weekNav: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginHorizontal: 16, marginBottom: 10,
-    backgroundColor: '#FFF', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4,
+    marginHorizontal: 16, marginBottom: 10, backgroundColor: L.card, borderRadius: L.radius.md,
+    paddingVertical: 10, paddingHorizontal: 12, ...L.shadowSubtle,
   },
-  navArrow: { fontSize: 26, color: '#1F2937', fontWeight: '600', paddingHorizontal: 4 },
   navCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  navLabel:  { fontSize: 15, fontWeight: '600', color: '#1F2937' },
+  navLabel: { fontSize: 15, fontWeight: '600', color: L.ink },
+  monthLabel: { fontSize: 16, fontWeight: '700', color: L.ink },
 
   /* summary chips */
   summaryRow: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 10, gap: 8 },
-  summaryChip: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#FFF', borderRadius: 10, padding: 10,
-    elevation: 1, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3,
-  },
-  dot:      { width: 8, height: 8, borderRadius: 4 },
+  summaryChip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: L.card, borderRadius: L.radius.sm, padding: 10, ...L.shadowSubtle },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   chipText: { fontSize: 12, color: '#374151', fontWeight: '600' },
 
-  /* total hours card */
+  /* total hours */
   totalCard: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginHorizontal: 16, marginBottom: 10,
-    backgroundColor: '#1E1B4B', borderRadius: 16, padding: 16,
-    elevation: 4,
+    marginHorizontal: 16, marginBottom: 10, backgroundColor: indigo[900], borderRadius: L.radius.lg, padding: 16, ...L.shadowMedium,
   },
-  totalLeft:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  totalLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  totalIconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   totalLabel: { fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 2 },
   totalValue: { fontSize: 24, fontWeight: '800', color: '#FFF' },
   totalRight: { alignItems: 'flex-end', gap: 6 },
-  totalTarget:{ fontSize: 12, color: 'rgba(255,255,255,0.65)' },
-  pctBadge:   { backgroundColor: 'rgba(165,243,252,0.2)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  pctText:    { fontSize: 18, fontWeight: '800', color: '#A5F3FC' },
+  totalTarget: { fontSize: 12, color: 'rgba(255,255,255,0.65)' },
+  pctBadge: { backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  pctText: { fontSize: 16, fontWeight: '800', color: '#FFF' },
 
   /* policy banner */
   policyBanner: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 8,
-    marginHorizontal: 16, marginBottom: 12,
-    backgroundColor: '#ECFDF5', borderRadius: 12, padding: 12,
-    borderLeftWidth: 3, borderLeftColor: '#10B981',
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginHorizontal: 16, marginBottom: 12,
+    backgroundColor: L.success.bg, borderRadius: L.radius.md, padding: 12, borderLeftWidth: 3, borderLeftColor: L.success.solid,
   },
-  policyText: { flex: 1, fontSize: 12, color: '#065F46', lineHeight: 18, fontWeight: '500' },
+  policyText: { flex: 1, fontSize: 12, color: L.success.fg, lineHeight: 18, fontWeight: '500' },
 
   /* weekend divider */
-  weekendRow:  { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginVertical: 8 },
-  weekendLine: { flex: 1, height: 1, backgroundColor: '#E5E7EB' },
-  weekendChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#F9FAFB', borderRadius: 20,
-    paddingHorizontal: 12, paddingVertical: 6,
-    borderWidth: 1, borderColor: '#E5E7EB',
-    marginHorizontal: 8,
-  },
-  weekendText: { fontSize: 12, color: '#6B7280', fontWeight: '500' },
+  weekendRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginVertical: 8 },
+  weekendLine: { flex: 1, height: 1, backgroundColor: L.border },
+  weekendChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: L.card, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: L.border, marginHorizontal: 8 },
+  weekendText: { fontSize: 12, color: L.sub, fontWeight: '500' },
 
   /* day card */
-  dayCard: {
-    backgroundColor: '#FFF', marginHorizontal: 16, marginBottom: 10,
-    borderRadius: 14, padding: 14,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6,
-  },
-  dayHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10,
-  },
-  dayDate: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
+  dayCard: { backgroundColor: L.card, marginHorizontal: 16, marginBottom: 10, borderRadius: L.radius.md, padding: 14, ...L.shadowSubtle },
+  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  dayDate: { fontSize: 14, fontWeight: '700', color: L.ink },
+  statusBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  statusText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  dayNote: { fontSize: 13, color: L.sub },
 
-  statusBadge:     { backgroundColor: '#D1FAE5', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  statusLate:      { backgroundColor: '#FEF3C7' },
-  statusWfh:       { backgroundColor: '#DBEAFE' },
-  statusText:      { fontSize: 10, fontWeight: '700', color: '#065F46', letterSpacing: 0.5 },
-  statusTextLate:  { color: '#92400E' },
-  statusTextWfh:   { color: '#1D4ED8' },
+  timeRow: { flexDirection: 'row', alignItems: 'center' },
+  timeIn: { fontSize: 15, fontWeight: '700', color: L.ink },
+  arrow: { flex: 1, flexDirection: 'row', alignItems: 'center', marginHorizontal: 8 },
+  arrowLine: { flex: 1, height: 1, backgroundColor: L.border },
+  timeOut: { fontSize: 15, fontWeight: '700', color: L.ink, marginRight: 10, marginLeft: 4 },
+  totalBadge: { backgroundColor: indigo[50], borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  totalBadgeText: { fontSize: 12, fontWeight: '700', color: indigo[500] },
 
-  /* time row */
-  timeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  timeIn:  { fontSize: 15, fontWeight: '700', color: '#1F2937' },
-  arrow:   { flex: 1, flexDirection: 'row', alignItems: 'center', marginHorizontal: 8 },
-  arrowLine: { flex: 1, height: 1, backgroundColor: '#D1D5DB' },
-  arrowHead: { fontSize: 13, color: '#9CA3AF', marginLeft: 2 },
-  timeOut:        { fontSize: 15, fontWeight: '700', color: '#1F2937', marginRight: 10 },
-  totalBadge:     { backgroundColor: '#EDE9FE', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  totalBadgeText: { fontSize: 12, fontWeight: '700', color: '#4F46E5' },
+  /* monthly summary card */
+  card: { backgroundColor: L.card, marginHorizontal: 16, marginBottom: 12, borderRadius: L.radius.lg, padding: 16, ...L.shadowMedium },
+  cardTitle: { fontSize: 12, fontWeight: '700', color: '#374151', letterSpacing: 0.8, marginBottom: 10 },
+  legendRowLabel: { fontSize: 13, color: L.sub, fontWeight: '500' },
+  legendRowVal: { fontSize: 13, color: L.ink, fontWeight: '700' },
 
-  /* sessions */
-  sessionsWrap:   { marginTop: 10 },
-  sectionDiv:     { height: 1, backgroundColor: '#F3F4F6', marginBottom: 10 },
-  sessionsHeader: { fontSize: 10, fontWeight: '700', color: '#9CA3AF', letterSpacing: 0.8, marginBottom: 10 },
+  /* monthly calendar grid */
+  dayLabelRow: { flexDirection: 'row', marginBottom: 6 },
+  dayLabelCell: { flex: 1, alignItems: 'center' },
+  dayLabelText: { fontSize: 11, color: L.faint, fontWeight: '700' },
+  gridRow: { flexDirection: 'row' },
+  gridCell: { flex: 1, alignItems: 'center', paddingVertical: 5, gap: 3 },
+  gridCircle: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  gridCircleToday: { backgroundColor: blue[50], borderWidth: 1.5, borderColor: L.primary },
+  gridDayNum: { fontSize: 12, fontWeight: '500', color: L.ink },
+  gridDot: { width: 4, height: 4, borderRadius: 2 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 
-  sessionItem: { flexDirection: 'row', marginBottom: 12 },
-  connectorWrap: { width: 22, alignItems: 'center', marginRight: 10, paddingTop: 2 },
-  connDot:      { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: '#9CA3AF', backgroundColor: '#F3F4F6' },
-  connDotFirst: { borderColor: '#10B981', backgroundColor: '#D1FAE5' },
-  connDotLast:  { borderColor: '#EF4444', backgroundColor: '#FEE2E2' },
-  connLine:     { width: 2, flex: 1, backgroundColor: '#E5E7EB', marginTop: 2 },
-  sessionBody:  { flex: 1 },
-  sessionMeta:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
-  sessionLabel: { fontSize: 11, color: '#6B7280', fontWeight: '600' },
-  sessionDur:   {
-    fontSize: 11, fontWeight: '700', color: '#4F46E5',
-    backgroundColor: '#EDE9FE', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2,
-  },
-  sessionTimesRow: { flexDirection: 'row', alignItems: 'center' },
-  sIn:    { fontSize: 13, fontWeight: '700', color: '#10B981' },
-  sArrow: { fontSize: 12, color: '#9CA3AF' },
-  sOut:   { fontSize: 13, fontWeight: '700', color: '#EF4444' },
-  sOutActive: { color: '#F59E0B' },
+  /* yearly */
+  yearStatsRow: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, gap: 10, marginBottom: 4 },
+  yearStatCard: { flexBasis: '47%', flexGrow: 1, backgroundColor: L.card, borderRadius: L.radius.md, padding: 14, ...L.shadowSubtle },
+  yearStatValue: { fontSize: 20, fontWeight: '800' },
+  yearStatLabel: { fontSize: 11, color: L.sub, marginTop: 4, fontWeight: '600' },
 
-  /* expand hint */
-  expandHint: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 6 },
-  expandLine: { flex: 1, height: 1, backgroundColor: '#F3F4F6' },
-  expandText: { fontSize: 11, color: '#9CA3AF', fontWeight: '600' },
+  monthRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  monthRowLabel: { width: 32, fontSize: 12, color: L.sub, fontWeight: '600' },
+  monthBarTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: L.borderSubtle, overflow: 'hidden' },
+  monthBarFill: { height: 8, borderRadius: 4, backgroundColor: L.primary },
+  monthRowPct: { width: 38, fontSize: 12, color: L.ink, fontWeight: '700', textAlign: 'right' },
 
-  /* regularization */
-  emptyWrap: { alignItems: 'center', paddingTop: 60, gap: 12 },
-  emptyText: { fontSize: 14, color: '#9CA3AF', fontWeight: '500' },
-
-  regCard: {
-    backgroundColor: '#FFF', marginHorizontal: 16, marginBottom: 10, marginTop: 6,
-    borderRadius: 14, padding: 14,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6,
-  },
+  /* regularization list */
+  emptyWrap: { alignItems: 'center', paddingTop: 60, gap: 10 },
+  emptyText: { fontSize: 14, color: L.faint, fontWeight: '500' },
+  regCard: { backgroundColor: L.card, marginHorizontal: 16, marginBottom: 10, marginTop: 6, borderRadius: L.radius.md, padding: 14, ...L.shadowSubtle },
   regHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
-  regDate:   { fontSize: 14, fontWeight: '700', color: '#1F2937', marginBottom: 4 },
-  regTimes:  { flexDirection: 'row', alignItems: 'center' },
-  regTime:   { fontSize: 13, fontWeight: '600', color: '#374151' },
-  regSep:    { color: '#9CA3AF', fontSize: 13 },
-
-  regBadge:              { backgroundColor: '#FEF3C7', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  regBadgeApproved:      { backgroundColor: '#D1FAE5' },
-  regBadgeRejected:      { backgroundColor: '#FEE2E2' },
-  regBadgeText:          { fontSize: 11, fontWeight: '700', color: '#92400E' },
-  regBadgeTextApproved:  { color: '#065F46' },
-  regBadgeTextRejected:  { color: '#991B1B' },
-  regReason:             { fontSize: 13, color: '#6B7280', lineHeight: 18 },
+  regDate: { fontSize: 14, fontWeight: '700', color: L.ink, marginBottom: 4 },
+  regTimes: { flexDirection: 'row', alignItems: 'center' },
+  regTime: { fontSize: 13, fontWeight: '600', color: '#374151' },
+  regSep: { color: L.faint, fontSize: 13 },
+  regBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  regBadgeText: { fontSize: 11, fontWeight: '700' },
+  regReason: { fontSize: 13, color: L.sub, lineHeight: 18 },
 
   /* FAB */
-  fabWrap: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    padding: 16, backgroundColor: '#F3F4F6',
-    borderTopWidth: 1, borderTopColor: '#E5E7EB',
-  },
-  fab:     { backgroundColor: '#4F46E5', borderRadius: 14, padding: 16, alignItems: 'center', elevation: 4 },
+  fabWrap: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 16, backgroundColor: L.page, borderTopWidth: 1, borderTopColor: L.border },
+  fab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: L.primary, borderRadius: L.radius.md, padding: 16, ...L.shadowMedium },
   fabText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-
-  /* modal */
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalSheet: {
-    backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    padding: 24, paddingTop: 16,
-  },
-  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#E5E7EB', alignSelf: 'center', marginBottom: 16 },
-  sheetTitle:  { fontSize: 18, fontWeight: '700', color: '#1F2937', marginBottom: 16 },
-  modalLabel:  { fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 8 },
-  modalInput:  {
-    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10,
-    padding: 12, fontSize: 14, color: '#1F2937',
-    backgroundColor: '#FAFAFA', marginBottom: 14,
-  },
-  submitBtn:    { backgroundColor: '#4F46E5', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 4 },
-  submitBtnOff: { backgroundColor: '#C4C4DE', opacity: 0.7 },
-  submitText:   { color: '#FFF', fontSize: 16, fontWeight: '700' },
 });

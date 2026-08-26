@@ -172,8 +172,29 @@ export const attendanceApi = {
     api.post(`/attendance/${employeeId}/check-in`, { mode, source: 'manual' }),
   checkOut: (employeeId: string) => api.post(`/attendance/${employeeId}/check-out`),
   today: (employeeId: string) => api.get(`/attendance/today/${employeeId}`),
-  getByEmployee: (employeeId: string) => api.get(`/attendance/${employeeId}`),
+  getByEmployee: (employeeId: string, params?: { limit?: number; offset?: number }) =>
+    api.get(`/attendance/${employeeId}`, { params }),
 };
+
+/** The server's MAX_LIMIT (common/utils/pagination.ts). */
+const ATTENDANCE_PAGE_SIZE = 200;
+
+/**
+ * An employee's attendance history beyond the default 50-row page, for views
+ * that need a longer look-back (monthly/yearly attendance summaries). Same
+ * paging pattern as `fetchAllEmployees` above, with a hard stop so a
+ * misbehaving endpoint can't spin forever.
+ */
+export async function fetchAttendanceHistory(employeeId: string): Promise<any[]> {
+  const all: any[] = [];
+  for (let page = 0; page < 6; page++) {
+    const { data } = await attendanceApi.getByEmployee(employeeId, { limit: ATTENDANCE_PAGE_SIZE, offset: page * ATTENDANCE_PAGE_SIZE });
+    const rows = Array.isArray(data) ? data : [];
+    all.push(...rows);
+    if (rows.length < ATTENDANCE_PAGE_SIZE) break;
+  }
+  return all;
+}
 
 export const leaveApi = {
   create: (data: any) => api.post('/leaves', data),

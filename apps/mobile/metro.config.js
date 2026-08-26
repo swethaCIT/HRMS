@@ -27,6 +27,13 @@ const config = getDefaultConfig(projectRoot);
 
 // Watch the whole monorepo so files in the root node_modules are served.
 config.watchFolders = [workspaceRoot];
+// Exclude native build output (Gradle/CMake dirs, some relocated to D: via
+// junctions) from the file watcher — these aren't JS and churn/junction
+// swaps here crash Metro's TreeFS watcher ("tracked as a non-empty directory").
+config.resolver.blockList = [
+  /[\\/]android[\\/](build|app[\\/](build|\.cxx))[\\/].*/,
+  /[\\/]node_modules[\\/][^\\/]+[\\/]android[\\/](build|\.cxx)[\\/].*/,
+];
 // Resolve modules from the app's own node_modules first, then the hoisted root.
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, 'node_modules'),

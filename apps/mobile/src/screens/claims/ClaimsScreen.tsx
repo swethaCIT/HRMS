@@ -1,10 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { claimApi, claimCategoryApi } from '../../services/api';
 import { useLivePolling } from '../../utils/useLivePolling';
 import { claimStatusMeta } from '../../data/claimStatus';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 interface MyClaim {
   id: string;
@@ -42,7 +45,6 @@ export default function ClaimsScreen({ navigation }: any) {
     } catch { /* offline: keep whatever we already have */ }
   }, [employee?.id]);
 
-  // Categories rarely change — fetched once, not on every poll.
   const loadCategories = useCallback(async () => {
     try {
       const { data } = await claimCategoryApi.list();
@@ -57,20 +59,21 @@ export default function ClaimsScreen({ navigation }: any) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      <View style={s.header}>
-        {navigation?.canGoBack?.() ? (
-          <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Text style={s.backArrow}>←</Text>
-          </TouchableOpacity>
-        ) : <View style={s.backBtn} />}
-        <Text style={s.headerTitle}>Claims</Text>
-        <View style={s.backBtn} />
-      </View>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.header}>
+          {navigation?.canGoBack?.() ? (
+            <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Icon name="chevron-left" size={19} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : <View style={{ width: 36 }} />}
+          <Text style={s.headerTitle}>Claims</Text>
+          <View style={{ width: 36 }} />
+        </View>
+      </LinearGradient>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
-        {/* ── Summary ── */}
         {summary && (
           <View style={s.summaryGrid}>
             <View style={s.summaryTile}>
@@ -79,25 +82,25 @@ export default function ClaimsScreen({ navigation }: any) {
             </View>
             <View style={s.summaryTile}>
               <Text style={s.summaryLabel}>Pending</Text>
-              <Text style={[s.summaryValue, { color: '#B45309' }]}>{money(summary.pending)}</Text>
+              <Text style={[s.summaryValue, { color: L.warning.fg }]}>{money(summary.pending)}</Text>
             </View>
             <View style={s.summaryTile}>
               <Text style={s.summaryLabel}>Approved</Text>
-              <Text style={[s.summaryValue, { color: '#2563EB' }]}>{money(summary.approved)}</Text>
+              <Text style={[s.summaryValue, { color: L.primary }]}>{money(summary.approved)}</Text>
             </View>
             <View style={s.summaryTile}>
               <Text style={s.summaryLabel}>Reimbursed</Text>
-              <Text style={[s.summaryValue, { color: '#065F46' }]}>{money(summary.settled)}</Text>
+              <Text style={[s.summaryValue, { color: L.success.fg }]}>{money(summary.settled)}</Text>
             </View>
           </View>
         )}
 
         <TouchableOpacity style={s.newBtn} onPress={() => navigation?.navigate('CreateClaim')} activeOpacity={0.85}>
-          <Text style={s.newBtnText}>＋  New Claim</Text>
+          <Icon name="plus" size={16} color="#FFF" />
+          <Text style={s.newBtnText}>New Claim</Text>
         </TouchableOpacity>
 
-        {/* ── List ── */}
-        <View style={[s.card]}>
+        <View style={s.card}>
           <Text style={s.formTitle}>MY CLAIMS</Text>
           {claims.length === 0 ? (
             <Text style={s.empty}>No claims yet — tap "New Claim" to file an expense or benefit claim.</Text>
@@ -106,12 +109,8 @@ export default function ClaimsScreen({ navigation }: any) {
               const meta = claimStatusMeta(c.status);
               const amount = Number(c.approvedAmount ?? c.claimedAmount);
               return (
-                <TouchableOpacity
-                  key={c.id}
-                  style={s.row}
-                  onPress={() => navigation?.navigate('ClaimDetail', { id: c.id })}
-                  activeOpacity={0.8}
-                >
+                <TouchableOpacity key={c.id} style={s.row} onPress={() => navigation?.navigate('ClaimDetail', { id: c.id })} activeOpacity={0.8}>
+                  <View style={s.rowIconWrap}><Icon name="credit-card" size={16} color={L.secondary} /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.rowTitle}>{categoryNames[c.categoryId] ?? 'Claim'}</Text>
                     <Text style={s.rowSub}>{fmtDate(c.expenseDate)}{c.businessPurpose ? ` · ${c.businessPurpose}` : ''}</Text>
@@ -133,47 +132,35 @@ export default function ClaimsScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
+  root: { flex: 1, backgroundColor: L.page },
 
-  header: {
-    backgroundColor: '#1E1B4B', paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20,
-    flexDirection: 'row', alignItems: 'center',
-  },
-  backBtn: { width: 30 },
-  backArrow: { fontSize: 22, color: '#FFF', fontWeight: '600' },
-  headerTitle: { flex: 1, textAlign: 'center', color: '#FFF', fontSize: 18, fontWeight: '700' },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  glassIconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder },
+  headerTitle: { color: '#FFF', fontSize: 18, fontWeight: '700' },
 
   scroll: { flex: 1 },
 
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingTop: 16, gap: 10 },
-  summaryTile: {
-    flexBasis: '47%', flexGrow: 1, backgroundColor: '#FFF', borderRadius: 14, padding: 14,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
-  },
-  summaryLabel: { fontSize: 11, color: '#6B7280', fontWeight: '600', marginBottom: 6 },
-  summaryValue: { fontSize: 17, fontWeight: '800', color: '#1F2937' },
+  summaryTile: { flexBasis: '47%', flexGrow: 1, backgroundColor: L.card, borderRadius: L.radius.md, padding: 14, ...L.shadowSubtle },
+  summaryLabel: { fontSize: 11, color: L.sub, fontWeight: '600', marginBottom: 6 },
+  summaryValue: { fontSize: 17, fontWeight: '800', color: L.ink },
 
   newBtn: {
-    marginHorizontal: 16, marginTop: 14, backgroundColor: '#4F46E5', borderRadius: 12,
-    paddingVertical: 14, alignItems: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginHorizontal: 16, marginTop: 14, backgroundColor: L.primary, borderRadius: L.radius.md, paddingVertical: 14,
   },
   newBtnText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
 
-  card: {
-    backgroundColor: '#FFF', marginHorizontal: 16, marginTop: 16, borderRadius: 16, padding: 16,
-    elevation: 3, shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 },
-  },
+  card: { backgroundColor: L.card, marginHorizontal: 16, marginTop: 16, borderRadius: L.radius.lg, padding: 16, ...L.shadowMedium },
   formTitle: { fontSize: 12, fontWeight: '700', color: '#374151', letterSpacing: 0.8, marginBottom: 12 },
-  empty: { fontSize: 13, color: '#9CA3AF', paddingVertical: 8 },
+  empty: { fontSize: 13, color: L.faint, paddingVertical: 8 },
 
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
-  },
-  rowTitle: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
-  rowSub: { fontSize: 12, color: '#6B7280', marginTop: 3 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: L.borderSubtle },
+  rowIconWrap: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontSize: 14, fontWeight: '700', color: L.ink },
+  rowSub: { fontSize: 12, color: L.sub, marginTop: 3 },
   rowRight: { alignItems: 'flex-end', gap: 6 },
-  rowAmount: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
+  rowAmount: { fontSize: 14, fontWeight: '700', color: L.ink },
   statusChip: { borderRadius: 6, paddingHorizontal: 9, paddingVertical: 3 },
   statusChipText: { fontSize: 10.5, fontWeight: '700' },
 });

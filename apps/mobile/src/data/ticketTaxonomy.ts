@@ -3,6 +3,9 @@
    Used by the Raise-a-Ticket wizard.
    ════════════════════════════════════════════════════════ */
 
+import { IconName } from '../components/Icon';
+import { blue, amber, green, red, zinc } from './luma';
+
 export interface TicketCategory {
   label: string;
   subcategories: string[];
@@ -11,16 +14,19 @@ export interface TicketCategory {
 export interface TicketDepartment {
   key: string;
   label: string;
-  icon: string;          // emoji
+  icon: IconName;
   slaHours: number;      // typical resolution time
   categories: TicketCategory[];
 }
+
+/** Department → Icon, reused by every ticket screen instead of each duplicating its own emoji map. */
+export const DEPT_ICON_NAME: Record<string, IconName> = { HR: 'users', IT: 'headset', Admin: 'shield', Others: 'help-circle' };
 
 export const DEPARTMENTS: TicketDepartment[] = [
   {
     key: 'HR',
     label: 'HR',
-    icon: '🧑‍💼',
+    icon: 'users',
     slaHours: 48,
     categories: [
       {
@@ -107,7 +113,7 @@ export const DEPARTMENTS: TicketDepartment[] = [
   {
     key: 'IT',
     label: 'IT',
-    icon: '💻',
+    icon: 'headset',
     slaHours: 24,
     categories: [
       {
@@ -221,7 +227,7 @@ export const DEPARTMENTS: TicketDepartment[] = [
   {
     key: 'Admin',
     label: 'Admin',
-    icon: '🗂️',
+    icon: 'shield',
     slaHours: 36,
     categories: [
       {
@@ -296,7 +302,7 @@ export const DEPARTMENTS: TicketDepartment[] = [
   {
     key: 'Others',
     label: 'Others',
-    icon: '❓',
+    icon: 'help-circle',
     slaHours: 48,
     categories: [
       {
@@ -314,14 +320,17 @@ export const DEPARTMENTS: TicketDepartment[] = [
   },
 ];
 
-/* ── Priority ── */
+/* ── Priority ──
+ * Violet is reserved for analytics/progress accents in the Luma system, not
+ * ordinary status — Critical stays in the same semantic-red family as High
+ * (a deeper red), rather than switching hue. */
 export type Priority = 'Low' | 'Medium' | 'High' | 'Critical';
 
 export const PRIORITIES: { key: Priority; color: string; bg: string }[] = [
-  { key: 'Low',      color: '#10B981', bg: '#D1FAE5' },
-  { key: 'Medium',   color: '#F59E0B', bg: '#FEF3C7' },
-  { key: 'High',     color: '#EF4444', bg: '#FEE2E2' },
-  { key: 'Critical', color: '#7C3AED', bg: '#EDE9FE' },
+  { key: 'Low',      color: green[700], bg: green[100] },
+  { key: 'Medium',   color: amber[800], bg: amber[100] },
+  { key: 'High',     color: red[700],   bg: red[100] },
+  { key: 'Critical', color: red[800],   bg: red[100] },
 ];
 
 /* ── Work mode ── */
@@ -357,16 +366,17 @@ export interface Ticket {
 }
 
 export const STATUS_STYLE: Record<TicketStatus, { color: string; bg: string }> = {
-  'Open':        { color: '#2563EB', bg: '#DBEAFE' },
-  'In Progress': { color: '#B45309', bg: '#FEF3C7' },
-  'Resolved':    { color: '#065F46', bg: '#D1FAE5' },
-  'Closed':      { color: '#6B7280', bg: '#F3F4F6' },
+  'Open':        { color: blue[500],    bg: blue[100] },
+  'In Progress': { color: amber[800],   bg: amber[100] },
+  'Resolved':    { color: green[700],   bg: green[100] },
+  'Closed':      { color: zinc[600],    bg: zinc[100] },
 };
 
-export const APPROVAL_STYLE: Record<Approval, { color: string; bg: string; icon: string }> = {
-  'Pending':  { color: '#B45309', bg: '#FEF3C7', icon: '⏳' },
-  'Approved': { color: '#065F46', bg: '#D1FAE5', icon: '✓' },
-  'Rejected': { color: '#991B1B', bg: '#FEE2E2', icon: '✕' },
+/** `icon` names an Icon.tsx SVG icon, not an emoji glyph — rendered via <Icon name={...}>. */
+export const APPROVAL_STYLE: Record<Approval, { color: string; bg: string; icon: IconName }> = {
+  'Pending':  { color: amber[800], bg: amber[100], icon: 'clock' },
+  'Approved': { color: green[700], bg: green[100], icon: 'check' },
+  'Rejected': { color: red[700],   bg: red[100],   icon: 'x' },
 };
 
 /* Build the stage tracker for a ticket from its status + approval. */

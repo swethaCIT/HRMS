@@ -3,10 +3,13 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, StatusBar, ActivityIndicator, Alert,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { regularizationApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
+import Icon from '../../components/Icon';
+import { L, blue, zinc } from '../../data/luma';
 
 /** Last 7 days (today first) — picking further back is rare enough not to need a full calendar. */
 function lastDays(n: number): Date[] {
@@ -72,18 +75,16 @@ export default function RegularizationScreen({ navigation }: any) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      <View style={s.header}>
-        <TouchableOpacity
-          style={s.iconBtn}
-          onPress={() => navigation?.goBack?.()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Text style={s.backArrow}>←</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Attendance Correction</Text>
-      </View>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.header}>
+          <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation?.goBack?.()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Icon name="chevron-left" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={s.headerTitle}>Attendance Correction</Text>
+        </View>
+      </LinearGradient>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={s.card}>
@@ -92,12 +93,7 @@ export default function RegularizationScreen({ navigation }: any) {
             {days.map((d) => {
               const active = dayKey(d) === dayKey(selectedDay);
               return (
-                <TouchableOpacity
-                  key={dayKey(d)}
-                  style={[s.dayChip, active && s.dayChipActive]}
-                  onPress={() => setSelectedDay(d)}
-                  activeOpacity={0.8}
-                >
+                <TouchableOpacity key={dayKey(d)} style={[s.dayChip, active && s.dayChipActive]} onPress={() => setSelectedDay(d)} activeOpacity={0.8}>
                   <Text style={[s.dayChipText, active && s.dayChipTextActive]}>{dayLabel(d)}</Text>
                 </TouchableOpacity>
               );
@@ -105,32 +101,16 @@ export default function RegularizationScreen({ navigation }: any) {
           </ScrollView>
 
           <Text style={s.label}>REQUESTED CHECK-IN (24H, OPTIONAL)</Text>
-          <TextInput
-            style={s.input}
-            placeholder="e.g. 09:15"
-            placeholderTextColor="#9CA3AF"
-            value={checkIn}
-            onChangeText={setCheckIn}
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
-          />
+          <TextInput style={s.input} placeholder="e.g. 09:15" placeholderTextColor={zinc[400]} value={checkIn} onChangeText={setCheckIn} keyboardType="numbers-and-punctuation" maxLength={5} />
 
           <Text style={s.label}>REQUESTED CHECK-OUT (24H, OPTIONAL)</Text>
-          <TextInput
-            style={s.input}
-            placeholder="e.g. 18:30"
-            placeholderTextColor="#9CA3AF"
-            value={checkOut}
-            onChangeText={setCheckOut}
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
-          />
+          <TextInput style={s.input} placeholder="e.g. 18:30" placeholderTextColor={zinc[400]} value={checkOut} onChangeText={setCheckOut} keyboardType="numbers-and-punctuation" maxLength={5} />
 
           <Text style={s.label}>REASON</Text>
           <TextInput
             style={[s.input, s.textArea]}
             placeholder="What happened — missed punch, forgot to check out, etc."
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={zinc[400]}
             value={reason}
             onChangeText={setReason}
             multiline
@@ -141,11 +121,7 @@ export default function RegularizationScreen({ navigation }: any) {
       </ScrollView>
 
       <View style={s.footer}>
-        <TouchableOpacity
-          style={[s.primaryBtn, (!canSubmit || submitting) && s.primaryBtnOff]}
-          onPress={submit}
-          disabled={!canSubmit || submitting}
-        >
+        <TouchableOpacity style={[s.primaryBtn, (!canSubmit || submitting) && s.primaryBtnOff]} onPress={submit} disabled={!canSubmit || submitting}>
           {submitting ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Submit Request</Text>}
         </TouchableOpacity>
       </View>
@@ -154,45 +130,27 @@ export default function RegularizationScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
+  root: { flex: 1, backgroundColor: L.page },
 
-  header: {
-    backgroundColor: '#1E1B4B',
-    paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16,
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-  },
-  iconBtn: { width: 36, alignItems: 'flex-start' },
-  backArrow: { fontSize: 24, color: '#FFF', fontWeight: '600' },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  glassIconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder },
   headerTitle: { fontSize: 19, fontWeight: '700', color: '#FFF' },
 
   scroll: { flex: 1 },
-  card: {
-    backgroundColor: '#FFF', margin: 16, borderRadius: 16, padding: 18,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
-  },
+  card: { backgroundColor: L.card, margin: 16, borderRadius: L.radius.lg, padding: 18, ...L.shadowMedium },
 
-  label: { fontSize: 11, fontWeight: '700', color: '#6B7280', letterSpacing: 0.8, marginBottom: 10, marginTop: 4 },
+  label: { fontSize: 11, fontWeight: '700', color: L.sub, letterSpacing: 0.8, marginBottom: 10, marginTop: 4 },
 
-  dayChip: {
-    paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20,
-    borderWidth: 1.5, borderColor: '#E5E7EB', backgroundColor: '#FAFAFA',
-  },
-  dayChipActive: { borderColor: '#4F46E5', backgroundColor: '#EEF2FF' },
-  dayChipText: { fontSize: 12.5, fontWeight: '600', color: '#6B7280' },
-  dayChipTextActive: { color: '#4F46E5' },
+  dayChip: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1.5, borderColor: L.border, backgroundColor: zinc[50] },
+  dayChipActive: { borderColor: L.primary, backgroundColor: blue[50] },
+  dayChipText: { fontSize: 12.5, fontWeight: '600', color: L.sub },
+  dayChipTextActive: { color: L.primaryText },
 
-  input: {
-    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10,
-    padding: 14, fontSize: 15, color: '#1F2937', backgroundColor: '#FAFAFA', marginBottom: 8,
-  },
+  input: { borderWidth: 1, borderColor: L.border, borderRadius: L.radius.sm, padding: 14, fontSize: 15, color: L.ink, backgroundColor: zinc[50], marginBottom: 8 },
   textArea: { minHeight: 110 },
 
-  footer: {
-    backgroundColor: '#FFF', padding: 16,
-    borderTopWidth: 1, borderTopColor: '#F3F4F6',
-    elevation: 8, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: -2 },
-  },
-  primaryBtn: { backgroundColor: '#4F46E5', borderRadius: 12, paddingVertical: 16, alignItems: 'center' },
-  primaryBtnOff: { backgroundColor: '#C4C4DE', opacity: 0.7 },
+  footer: { backgroundColor: L.card, padding: 16, borderTopWidth: 1, borderTopColor: L.borderSubtle, ...L.shadowLarge },
+  primaryBtn: { backgroundColor: L.primary, borderRadius: L.radius.md, paddingVertical: 16, alignItems: 'center' },
+  primaryBtnOff: { backgroundColor: L.primaryDisabled },
   primaryText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
 });

@@ -2,34 +2,28 @@ import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Alert,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  PRIORITIES, STATUS_STYLE, APPROVAL_STYLE, buildTracker, Ticket,
+  PRIORITIES, STATUS_STYLE, APPROVAL_STYLE, DEPT_ICON_NAME, buildTracker, Ticket,
 } from '../../data/ticketTaxonomy';
 import { ticketApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
+import Icon from '../../components/Icon';
+import { L, blue, zinc } from '../../data/luma';
 
-const DEPT_ICON: Record<string, string> = { HR: '🧑‍💼', IT: '💻', Admin: '🗂️', Others: '❓' };
-
-/* Neutral/gray chip for cancelled (and any status not in STATUS_STYLE). */
-const NEUTRAL_STATUS = { color: '#6B7280', bg: '#F3F4F6' };
+const NEUTRAL_STATUS = { color: zinc[600], bg: zinc[100] };
 function statusStyleOf(status: string): { color: string; bg: string } {
   return (STATUS_STYLE as Record<string, { color: string; bg: string }>)[status] ?? NEUTRAL_STATUS;
 }
 
-/* Same idea as statusStyleOf: a ticket whose priority or approval isn't one of
-   the known values must render neutrally, not crash the whole list. Both of
-   these were previously dereferenced bare — `PRIORITIES.find(...)!` and
-   `APPROVAL_STYLE[t.approval]` — while the status lookup beside them had
-   already been hardened. */
-const NEUTRAL_PRIORITY = { key: '—' as any, color: '#6B7280', bg: '#F3F4F6' };
-const NEUTRAL_APPROVAL = { color: '#6B7280', bg: '#F3F4F6', icon: '—' };
+const NEUTRAL_PRIORITY = { key: '—' as any, color: zinc[600], bg: zinc[100] };
+const NEUTRAL_APPROVAL = { color: zinc[600], bg: zinc[100], icon: 'help-circle' as const };
 function priorityStyleOf(priority: string) {
   return PRIORITIES.find(p => p.key === priority) ?? NEUTRAL_PRIORITY;
 }
 function approvalStyleOf(approval: string) {
-  return (APPROVAL_STYLE as Record<string, { color: string; bg: string; icon: string }>)[approval] ?? NEUTRAL_APPROVAL;
+  return (APPROVAL_STYLE as Record<string, { color: string; bg: string; icon: any }>)[approval] ?? NEUTRAL_APPROVAL;
 }
-
 
 export default function TicketDetailScreen({ navigation, route }: any) {
   const ticket: Ticket | undefined = route?.params?.ticket;
@@ -50,8 +44,6 @@ export default function TicketDetailScreen({ navigation, route }: any) {
             setWithdrawing(false);
             navigation?.goBack();
           } catch (e: any) {
-            // Previously this swallowed the error and went back anyway, so the
-            // ticket looked withdrawn while it was still open on the server.
             setWithdrawing(false);
             Alert.alert('Could not withdraw', getErrorMessage(e, 'The ticket is still open. Please try again.'));
           }
@@ -63,7 +55,7 @@ export default function TicketDetailScreen({ navigation, route }: any) {
   if (!ticket) {
     return (
       <View style={[s.root, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={{ color: '#6B7280' }}>Ticket not found</Text>
+        <Text style={{ color: L.sub }}>Ticket not found</Text>
       </View>
     );
   }
@@ -76,35 +68,36 @@ export default function TicketDetailScreen({ navigation, route }: any) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      {/* ── Header ── */}
-      <View style={s.header}>
-        <TouchableOpacity
-          style={s.iconBtn}
-          onPress={() => navigation?.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Text style={s.backArrow}>←</Text>
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={s.headerId}>{ticket.id}</Text>
-          <Text style={s.headerDept}>{DEPT_ICON[ticket.dept]} {ticket.dept} Ticket</Text>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.header}>
+          <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation?.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Icon name="chevron-left" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={s.headerId}>{ticket.id}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+              <Icon name={DEPT_ICON_NAME[ticket.dept] ?? 'tag'} size={12} color="rgba(255,255,255,0.7)" />
+              <Text style={s.headerDept}>{ticket.dept} Ticket</Text>
+            </View>
+          </View>
+          <View style={[s.statusBadge, { backgroundColor: st.bg }]}>
+            <Text style={[s.statusText, { color: st.color }]}>{ticket.status}</Text>
+          </View>
         </View>
-        <View style={[s.statusBadge, { backgroundColor: st.bg }]}>
-          <Text style={[s.statusText, { color: st.color }]}>{ticket.status}</Text>
-        </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
-        {/* ── Subject + approval ── */}
         <View style={s.card}>
           <Text style={s.subject}>{ticket.subject}</Text>
           <Text style={s.path}>{ticket.category} › {ticket.subCategory}</Text>
 
           <View style={[s.approvalBanner, { backgroundColor: ap.bg }]}>
-            <Text style={[s.approvalIcon, { color: ap.color }]}>{ap.icon}</Text>
+            <View style={[s.approvalIconWrap, { backgroundColor: '#FFFFFF' }]}>
+              <Icon name={ap.icon} size={16} color={ap.color} strokeWidth={3} />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={[s.approvalTitle, { color: ap.color }]}>
                 {ticket.approval === 'Pending'  ? 'Pending Approval'
@@ -122,31 +115,30 @@ export default function TicketDetailScreen({ navigation, route }: any) {
           </View>
         </View>
 
-        {/* ── Status tracker ── */}
         <View style={s.card}>
           <Text style={s.cardTitle}>STATUS</Text>
           <View style={s.tracker}>
             {tracker.map((stage, i) => {
               const last = i === tracker.length - 1;
-              const dotColor = stage.rejected ? '#EF4444'
-                : stage.done ? '#10B981'
-                : stage.current ? '#F59E0B'
-                : '#D1D5DB';
+              const dotColor = stage.rejected ? L.error.solid
+                : stage.done ? L.success.solid
+                : stage.current ? L.warning.solid
+                : zinc[300];
               return (
                 <View key={stage.label} style={s.stageRow}>
                   <View style={s.stageLeft}>
                     <View style={[s.stageDot, { backgroundColor: dotColor, borderColor: dotColor }]}>
-                      {stage.done && !stage.rejected && <Text style={s.stageDotTick}>✓</Text>}
-                      {stage.rejected && <Text style={s.stageDotTick}>✕</Text>}
+                      {stage.done && !stage.rejected && <Icon name="check" size={11} color="#FFF" strokeWidth={3} />}
+                      {stage.rejected && <Icon name="x" size={11} color="#FFF" strokeWidth={3} />}
                       {stage.current && !stage.done && !stage.rejected && <View style={s.stagePulse} />}
                     </View>
-                    {!last && <View style={[s.stageLine, { backgroundColor: stage.done ? '#10B981' : '#E5E7EB' }]} />}
+                    {!last && <View style={[s.stageLine, { backgroundColor: stage.done ? L.success.solid : L.border }]} />}
                   </View>
                   <View style={s.stageBody}>
                     <Text style={[
                       s.stageLabel,
-                      (stage.done || stage.current) && { color: '#1F2937', fontWeight: '700' },
-                      stage.rejected && { color: '#991B1B' },
+                      (stage.done || stage.current) && { color: L.ink, fontWeight: '700' },
+                      stage.rejected && { color: L.error.fg },
                     ]}>
                       {stage.label}
                     </Text>
@@ -158,21 +150,17 @@ export default function TicketDetailScreen({ navigation, route }: any) {
           </View>
         </View>
 
-        {/* ── Details grid ── */}
         <View style={s.card}>
           <Text style={s.cardTitle}>DETAILS</Text>
           <View style={s.kvRow}>
             <Text style={s.kvKey}>Department</Text>
-            <Text style={s.kvVal}>{DEPT_ICON[ticket.dept]} {ticket.dept}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Icon name={DEPT_ICON_NAME[ticket.dept] ?? 'tag'} size={13} color={L.secondary} />
+              <Text style={s.kvVal}>{ticket.dept}</Text>
+            </View>
           </View>
-          <View style={s.kvRow}>
-            <Text style={s.kvKey}>Category</Text>
-            <Text style={s.kvVal}>{ticket.category}</Text>
-          </View>
-          <View style={s.kvRow}>
-            <Text style={s.kvKey}>Sub Category</Text>
-            <Text style={s.kvVal}>{ticket.subCategory}</Text>
-          </View>
+          <View style={s.kvRow}><Text style={s.kvKey}>Category</Text><Text style={s.kvVal}>{ticket.category}</Text></View>
+          <View style={s.kvRow}><Text style={s.kvKey}>Sub Category</Text><Text style={s.kvVal}>{ticket.subCategory}</Text></View>
           <View style={s.kvRow}>
             <Text style={s.kvKey}>Priority</Text>
             <View style={[s.priChip, { backgroundColor: pri.bg }]}>
@@ -180,19 +168,12 @@ export default function TicketDetailScreen({ navigation, route }: any) {
               <Text style={[s.priText, { color: pri.color }]}>{ticket.priority}</Text>
             </View>
           </View>
-          <View style={s.kvRow}>
-            <Text style={s.kvKey}>Raised On</Text>
-            <Text style={s.kvVal}>{ticket.createdAt}</Text>
-          </View>
+          <View style={s.kvRow}><Text style={s.kvKey}>Raised On</Text><Text style={s.kvVal}>{ticket.createdAt}</Text></View>
           {ticket.agent && (
-            <View style={[s.kvRow, { borderBottomWidth: 0 }]}>
-              <Text style={s.kvKey}>Assigned To</Text>
-              <Text style={s.kvVal}>{ticket.agent}</Text>
-            </View>
+            <View style={[s.kvRow, { borderBottomWidth: 0 }]}><Text style={s.kvKey}>Assigned To</Text><Text style={s.kvVal}>{ticket.agent}</Text></View>
           )}
         </View>
 
-        {/* ── Description ── */}
         {ticket.description ? (
           <View style={s.card}>
             <Text style={s.cardTitle}>DESCRIPTION</Text>
@@ -200,7 +181,6 @@ export default function TicketDetailScreen({ navigation, route }: any) {
           </View>
         ) : null}
 
-        {/* ── Activity timeline ── */}
         {ticket.timeline && ticket.timeline.length > 0 && (
           <View style={s.card}>
             <Text style={s.cardTitle}>ACTIVITY</Text>
@@ -215,10 +195,8 @@ export default function TicketDetailScreen({ navigation, route }: any) {
                       {!last && <View style={s.evLine} />}
                     </View>
                     <View style={s.evBody}>
-                      <Text style={[s.evLabel, pending && { color: '#9CA3AF' }]}>{ev.label}</Text>
-                      <Text style={s.evMeta}>
-                        {ev.at ?? 'Pending'}{ev.by ? ` · ${ev.by}` : ''}
-                      </Text>
+                      <Text style={[s.evLabel, pending && { color: L.faint }]}>{ev.label}</Text>
+                      <Text style={s.evMeta}>{ev.at ?? 'Pending'}{ev.by ? ` · ${ev.by}` : ''}</Text>
                       {ev.note ? <Text style={s.evNote}>{ev.note}</Text> : null}
                     </View>
                   </View>
@@ -228,18 +206,13 @@ export default function TicketDetailScreen({ navigation, route }: any) {
           </View>
         )}
 
-        {/* ── Notify list ── */}
         {ticket.notify && ticket.notify.length > 0 && (
           <View style={s.card}>
             <Text style={s.cardTitle}>NOTIFYING</Text>
             <View style={s.notifyWrap}>
               {ticket.notify.map(name => (
                 <View key={name} style={s.notifyChip}>
-                  <View style={s.chipAvatar}>
-                    <Text style={s.chipAvatarText}>
-                      {name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-                    </Text>
-                  </View>
+                  <View style={s.chipAvatar}><Text style={s.chipAvatarText}>{name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</Text></View>
                   <Text style={s.chipName}>{name}</Text>
                 </View>
               ))}
@@ -247,14 +220,9 @@ export default function TicketDetailScreen({ navigation, route }: any) {
           </View>
         )}
 
-        {/* ── Withdraw ── */}
         {canWithdraw && (
-          <TouchableOpacity
-            style={[s.withdrawBtn, withdrawing && s.withdrawBtnDisabled]}
-            onPress={handleWithdraw}
-            disabled={withdrawing}
-            activeOpacity={0.85}
-          >
+          <TouchableOpacity style={[s.withdrawBtn, withdrawing && s.withdrawBtnDisabled]} onPress={handleWithdraw} disabled={withdrawing} activeOpacity={0.85}>
+            <Icon name="x" size={15} color={L.error.fg} />
             <Text style={s.withdrawText}>{withdrawing ? 'Withdrawing…' : 'Withdraw ticket'}</Text>
           </TouchableOpacity>
         )}
@@ -265,58 +233,47 @@ export default function TicketDetailScreen({ navigation, route }: any) {
 
 /* ════════════════════════════════════════════════════════ */
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
+  root: { flex: 1, backgroundColor: L.page },
 
-  /* header */
   header: {
-    backgroundColor: '#1E1B4B',
     paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16,
-    flexDirection: 'row', alignItems: 'center', gap: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
   },
-  iconBtn:   { width: 32, alignItems: 'flex-start' },
-  backArrow: { fontSize: 24, color: '#FFF', fontWeight: '600' },
+  glassIconBtn: {
+    width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder,
+  },
   headerId:   { fontSize: 17, fontWeight: '700', color: '#FFF' },
-  headerDept: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
+  headerDept: { fontSize: 12, color: 'rgba(255,255,255,0.7)' },
   statusBadge:{ borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 },
   statusText: { fontSize: 11, fontWeight: '700' },
 
   scroll: { flex: 1 },
 
-  card: {
-    backgroundColor: '#FFF', marginHorizontal: 16, marginTop: 12,
-    borderRadius: 16, padding: 16,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
-  },
-  cardTitle: { fontSize: 11, fontWeight: '700', color: '#9CA3AF', letterSpacing: 0.8 },
+  card: { backgroundColor: L.card, marginHorizontal: 16, marginTop: 12, borderRadius: L.radius.lg, padding: 16, ...L.shadowMedium },
+  cardTitle: { fontSize: 11, fontWeight: '700', color: L.faint, letterSpacing: 0.8 },
 
-  subject: { fontSize: 17, fontWeight: '800', color: '#1F2937', lineHeight: 23, marginTop: 4 },
-  path:    { fontSize: 12, color: '#6B7280', marginTop: 4, marginBottom: 14 },
+  subject: { fontSize: 17, fontWeight: '800', color: L.ink, lineHeight: 23, marginTop: 4 },
+  path:    { fontSize: 12, color: L.sub, marginTop: 4, marginBottom: 14 },
 
-  /* approval banner */
-  approvalBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, padding: 14 },
-  approvalIcon:   { fontSize: 22, fontWeight: '800' },
+  approvalBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: L.radius.md, padding: 14 },
+  approvalIconWrap: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   approvalTitle:  { fontSize: 15, fontWeight: '800' },
-  approvalDesc:   { fontSize: 12, color: '#6B7280', marginTop: 2 },
+  approvalDesc:   { fontSize: 12, color: L.sub, marginTop: 2 },
 
-  /* status tracker */
   tracker: { marginTop: 14 },
   stageRow: { flexDirection: 'row' },
   stageLeft: { width: 28, alignItems: 'center' },
-  stageDot: {
-    width: 22, height: 22, borderRadius: 11, borderWidth: 2,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  stageDotTick: { color: '#FFF', fontSize: 11, fontWeight: '800' },
+  stageDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   stagePulse:   { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF' },
   stageLine:    { width: 2, flex: 1, marginVertical: 2 },
   stageBody:    { flex: 1, paddingBottom: 18, paddingLeft: 10, paddingTop: 1 },
-  stageLabel:   { fontSize: 14, color: '#9CA3AF' },
-  stageNow:     { fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 2 },
+  stageLabel:   { fontSize: 14, color: L.faint },
+  stageNow:     { fontSize: 11, color: L.warning.fg, fontWeight: '600', marginTop: 2 },
 
-  /* key-value */
-  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F9FAFB' },
-  kvKey: { fontSize: 13, color: '#6B7280' },
-  kvVal: { fontSize: 14, color: '#1F2937', fontWeight: '600' },
+  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: L.borderSubtle },
+  kvKey: { fontSize: 13, color: L.sub },
+  kvVal: { fontSize: 14, color: L.ink, fontWeight: '600' },
 
   priChip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
   priDot:  { width: 7, height: 7, borderRadius: 4 },
@@ -324,30 +281,27 @@ const s = StyleSheet.create({
 
   descText: { fontSize: 14, color: '#374151', lineHeight: 21, marginTop: 10 },
 
-  /* activity */
   evRow:  { flexDirection: 'row' },
   evLeft: { width: 20, alignItems: 'center' },
-  evDot:  { width: 10, height: 10, borderRadius: 5, backgroundColor: '#4F46E5', marginTop: 3 },
-  evDotPending: { backgroundColor: '#D1D5DB' },
-  evLine: { width: 2, flex: 1, backgroundColor: '#E5E7EB', marginVertical: 2 },
+  evDot:  { width: 10, height: 10, borderRadius: 5, backgroundColor: L.primary, marginTop: 3 },
+  evDotPending: { backgroundColor: zinc[300] },
+  evLine: { width: 2, flex: 1, backgroundColor: L.border, marginVertical: 2 },
   evBody: { flex: 1, paddingBottom: 16, paddingLeft: 10 },
-  evLabel:{ fontSize: 14, color: '#1F2937', fontWeight: '600' },
-  evMeta: { fontSize: 11, color: '#9CA3AF', marginTop: 2 },
-  evNote: { fontSize: 12, color: '#6B7280', marginTop: 4, backgroundColor: '#F9FAFB', borderRadius: 8, padding: 8, lineHeight: 17 },
+  evLabel:{ fontSize: 14, color: L.ink, fontWeight: '600' },
+  evMeta: { fontSize: 11, color: L.faint, marginTop: 2 },
+  evNote: { fontSize: 12, color: L.sub, marginTop: 4, backgroundColor: zinc[50], borderRadius: 8, padding: 8, lineHeight: 17 },
 
-  /* notify */
   notifyWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   notifyChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EEF2FF', borderRadius: 20, paddingVertical: 5, paddingHorizontal: 8, borderWidth: 1, borderColor: '#C7D2FE' },
-  chipAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#4F46E5', alignItems: 'center', justifyContent: 'center' },
+  chipAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: L.secondary, alignItems: 'center', justifyContent: 'center' },
   chipAvatarText: { color: '#FFF', fontSize: 9, fontWeight: '700' },
   chipName: { fontSize: 12, color: '#3730A3', fontWeight: '600' },
 
-  /* withdraw */
   withdrawBtn: {
-    marginHorizontal: 16, marginTop: 16,
-    borderRadius: 12, paddingVertical: 15, alignItems: 'center',
-    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginHorizontal: 16, marginTop: 16, borderRadius: L.radius.md, paddingVertical: 15,
+    backgroundColor: L.error.bg, borderWidth: 1, borderColor: L.error.border,
   },
   withdrawBtnDisabled: { opacity: 0.6 },
-  withdrawText: { color: '#DC2626', fontSize: 15, fontWeight: '700' },
+  withdrawText: { color: L.error.fg, fontSize: 15, fontWeight: '700' },
 });

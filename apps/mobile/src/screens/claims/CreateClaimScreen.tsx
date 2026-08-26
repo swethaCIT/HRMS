@@ -3,11 +3,14 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Modal, StatusBar, ActivityIndicator, Alert,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { claimApi, claimCategoryApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
+import Icon from '../../components/Icon';
+import { L, blue, zinc } from '../../data/luma';
 
 interface Category { id: string; name: string; group: 'business_expense' | 'compensation_benefit' }
 interface PolicyPreview { receiptRequired: boolean; requiredFields: string[]; amountLimit: string | null }
@@ -82,11 +85,7 @@ export default function CreateClaimScreen({ navigation }: any) {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     if (result.canceled || !result.assets?.length) return;
     const asset = result.assets[0];
-    setReceipt({
-      uri: asset.uri,
-      name: asset.fileName || `receipt-${Date.now()}.jpg`,
-      type: asset.mimeType || 'image/jpeg',
-    });
+    setReceipt({ uri: asset.uri, name: asset.fileName || `receipt-${Date.now()}.jpg`, type: asset.mimeType || 'image/jpeg' });
   }, []);
 
   /** Create the draft once, then reuse its id for every subsequent save/submit in this session. */
@@ -94,12 +93,8 @@ export default function CreateClaimScreen({ navigation }: any) {
     if (draftId) return draftId;
     if (!employee?.id) throw new Error('Your employee profile has not loaded. Please sign in again.');
     const { data } = await claimApi.create({
-      categoryId,
-      claimedAmount: amountNum,
-      expenseDate: dayKey(selectedDay),
-      businessPurpose: businessPurpose.trim() || undefined,
-      notes: notes.trim() || undefined,
-      submit: false,
+      categoryId, claimedAmount: amountNum, expenseDate: dayKey(selectedDay),
+      businessPurpose: businessPurpose.trim() || undefined, notes: notes.trim() || undefined, submit: false,
     });
     setDraftId(data.id);
     return data.id;
@@ -138,10 +133,7 @@ export default function CreateClaimScreen({ navigation }: any) {
         { text: 'OK', onPress: () => navigation?.goBack?.() },
       ]);
     } catch (e) {
-      Alert.alert(
-        'Could not submit claim',
-        getErrorMessage(e, draftId ? 'Your draft was saved — you can retry submitting it from My Claims.' : 'Please try again.'),
-      );
+      Alert.alert('Could not submit claim', getErrorMessage(e, draftId ? 'Your draft was saved — you can retry submitting it from My Claims.' : 'Please try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -152,23 +144,23 @@ export default function CreateClaimScreen({ navigation }: any) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      <View style={s.header}>
-        <TouchableOpacity style={s.iconBtn} onPress={() => navigation?.goBack?.()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Text style={s.backArrow}>←</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>New Claim</Text>
-      </View>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.header}>
+          <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation?.goBack?.()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Icon name="chevron-left" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={s.headerTitle}>New Claim</Text>
+        </View>
+      </LinearGradient>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={s.card}>
           <Text style={s.label}>CATEGORY</Text>
           <TouchableOpacity style={s.dropdown} onPress={() => setShowCategoryPicker(true)}>
-            <Text style={selectedCategory ? s.dropdownText : s.placeholder}>
-              {selectedCategory?.name ?? 'Select what this expense is for'}
-            </Text>
-            <Text style={s.dropdownArrow}>▾</Text>
+            <Text style={selectedCategory ? s.dropdownText : s.placeholder}>{selectedCategory?.name ?? 'Select what this expense is for'}</Text>
+            <Icon name="chevron-down" size={16} color={zinc[500]} />
           </TouchableOpacity>
 
           <Text style={s.label}>EXPENSE DATE</Text>
@@ -176,12 +168,7 @@ export default function CreateClaimScreen({ navigation }: any) {
             {days.map((d) => {
               const active = dayKey(d) === dayKey(selectedDay);
               return (
-                <TouchableOpacity
-                  key={dayKey(d)}
-                  style={[s.dayChip, active && s.dayChipActive]}
-                  onPress={() => setSelectedDay(d)}
-                  activeOpacity={0.8}
-                >
+                <TouchableOpacity key={dayKey(d)} style={[s.dayChip, active && s.dayChipActive]} onPress={() => setSelectedDay(d)} activeOpacity={0.8}>
                   <Text style={[s.dayChipText, active && s.dayChipTextActive]}>{dayLabel(d)}</Text>
                 </TouchableOpacity>
               );
@@ -189,47 +176,24 @@ export default function CreateClaimScreen({ navigation }: any) {
           </ScrollView>
 
           <Text style={s.label}>AMOUNT (₹)</Text>
-          <TextInput
-            style={s.input}
-            placeholder="0.00"
-            placeholderTextColor="#9CA3AF"
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-          />
+          <TextInput style={s.input} placeholder="0.00" placeholderTextColor={zinc[400]} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
           {!!policyPreview?.amountLimit && (
             <Text style={s.hintSmall}>Policy limit for this category: ₹{Number(policyPreview.amountLimit).toLocaleString('en-IN')}</Text>
           )}
 
           <Text style={s.label}>PURPOSE{requiresPurpose ? '' : ' (OPTIONAL)'}</Text>
-          <TextInput
-            style={s.input}
-            placeholder="e.g. Client meeting — Bangalore"
-            placeholderTextColor="#9CA3AF"
-            value={businessPurpose}
-            onChangeText={setBusinessPurpose}
-          />
+          <TextInput style={s.input} placeholder="e.g. Client meeting — Bangalore" placeholderTextColor={zinc[400]} value={businessPurpose} onChangeText={setBusinessPurpose} />
 
           <Text style={s.label}>NOTES (OPTIONAL)</Text>
-          <TextInput
-            style={[s.input, s.textArea]}
-            placeholder="Anything else the approver should know"
-            placeholderTextColor="#9CA3AF"
-            value={notes}
-            onChangeText={setNotes}
-            multiline
-            numberOfLines={4}
-            textAlignVertical="top"
-          />
+          <TextInput style={[s.input, s.textArea]} placeholder="Anything else the approver should know" placeholderTextColor={zinc[400]} value={notes} onChangeText={setNotes} multiline numberOfLines={4} textAlignVertical="top" />
 
-          <Text style={s.label}>
-            RECEIPT{policyPreview?.receiptRequired ? ' (REQUIRED)' : ' (OPTIONAL)'}
-          </Text>
+          <Text style={s.label}>RECEIPT{policyPreview?.receiptRequired ? ' (REQUIRED)' : ' (OPTIONAL)'}</Text>
           <TouchableOpacity style={s.receiptBox} onPress={pickReceipt} activeOpacity={0.8}>
-            <Text style={s.receiptBoxText}>{receipt ? `📎 ${receipt.name}` : '📷  Attach a photo of the receipt'}</Text>
+            <Icon name={receipt ? 'file-text' : 'link'} size={16} color={L.primaryText} />
+            <Text style={s.receiptBoxText}>{receipt ? receipt.name : 'Attach a photo of the receipt'}</Text>
           </TouchableOpacity>
 
-          {previewLoading && <ActivityIndicator style={{ marginTop: 8 }} color="#4F46E5" />}
+          {previewLoading && <ActivityIndicator style={{ marginTop: 8 }} color={L.primary} />}
           {!previewLoading && categoryId && !policyPreview && (
             <Text style={s.hintWarn}>No policy is configured for this category on this date yet — contact HR/Admin.</Text>
           )}
@@ -237,18 +201,10 @@ export default function CreateClaimScreen({ navigation }: any) {
       </ScrollView>
 
       <View style={s.footer}>
-        <TouchableOpacity
-          style={[s.secondaryBtn, savingDraft && s.btnOff]}
-          onPress={handleSaveDraft}
-          disabled={savingDraft || submitting || !categoryId || amountNum <= 0}
-        >
-          {savingDraft ? <ActivityIndicator color="#4F46E5" /> : <Text style={s.secondaryText}>Save Draft</Text>}
+        <TouchableOpacity style={[s.secondaryBtn, savingDraft && s.btnOff]} onPress={handleSaveDraft} disabled={savingDraft || submitting || !categoryId || amountNum <= 0}>
+          {savingDraft ? <ActivityIndicator color={L.primary} /> : <Text style={s.secondaryText}>Save Draft</Text>}
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[s.primaryBtn, (!canSubmit || submitting) && s.btnOff]}
-          onPress={handleSubmit}
-          disabled={!canSubmit || submitting || savingDraft}
-        >
+        <TouchableOpacity style={[s.primaryBtn, (!canSubmit || submitting) && s.btnOff]} onPress={handleSubmit} disabled={!canSubmit || submitting || savingDraft}>
           {submitting ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Submit</Text>}
         </TouchableOpacity>
       </View>
@@ -261,24 +217,16 @@ export default function CreateClaimScreen({ navigation }: any) {
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
               <Text style={s.sheetSection}>Business Expense</Text>
               {businessCategories.map((c) => (
-                <TouchableOpacity
-                  key={c.id}
-                  style={[s.sheetOption, c.id === categoryId && s.sheetOptionActive]}
-                  onPress={() => { setCategoryId(c.id); setShowCategoryPicker(false); }}
-                >
+                <TouchableOpacity key={c.id} style={s.sheetOption} onPress={() => { setCategoryId(c.id); setShowCategoryPicker(false); }}>
                   <Text style={[s.sheetOptionText, c.id === categoryId && s.sheetOptionTextActive]}>{c.name}</Text>
-                  {c.id === categoryId && <Text style={{ color: '#4F46E5', fontWeight: '700' }}>✓</Text>}
+                  {c.id === categoryId && <Icon name="check" size={16} color={L.primaryText} strokeWidth={3} />}
                 </TouchableOpacity>
               ))}
               <Text style={[s.sheetSection, { marginTop: 12 }]}>Compensation & Benefits</Text>
               {benefitCategories.map((c) => (
-                <TouchableOpacity
-                  key={c.id}
-                  style={[s.sheetOption, c.id === categoryId && s.sheetOptionActive]}
-                  onPress={() => { setCategoryId(c.id); setShowCategoryPicker(false); }}
-                >
+                <TouchableOpacity key={c.id} style={s.sheetOption} onPress={() => { setCategoryId(c.id); setShowCategoryPicker(false); }}>
                   <Text style={[s.sheetOptionText, c.id === categoryId && s.sheetOptionTextActive]}>{c.name}</Text>
-                  {c.id === categoryId && <Text style={{ color: '#4F46E5', fontWeight: '700' }}>✓</Text>}
+                  {c.id === categoryId && <Icon name="check" size={16} color={L.primaryText} strokeWidth={3} />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -290,72 +238,45 @@ export default function CreateClaimScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
-
-  header: {
-    backgroundColor: '#1E1B4B', paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16,
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-  },
-  iconBtn: { width: 36, alignItems: 'flex-start' },
-  backArrow: { fontSize: 24, color: '#FFF', fontWeight: '600' },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  glassIconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder },
   headerTitle: { fontSize: 19, fontWeight: '700', color: '#FFF' },
 
   scroll: { flex: 1 },
-  card: {
-    backgroundColor: '#FFF', margin: 16, borderRadius: 16, padding: 18,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
-  },
+  card: { backgroundColor: L.card, margin: 16, borderRadius: L.radius.lg, padding: 18, ...L.shadowMedium },
 
-  label: { fontSize: 11, fontWeight: '700', color: '#6B7280', letterSpacing: 0.8, marginBottom: 10, marginTop: 4 },
+  label: { fontSize: 11, fontWeight: '700', color: L.sub, letterSpacing: 0.8, marginBottom: 10, marginTop: 4 },
 
-  dropdown: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10,
-    padding: 14, marginBottom: 16, backgroundColor: '#FAFAFA',
-  },
-  dropdownText: { fontSize: 15, color: '#1F2937', fontWeight: '500' },
-  placeholder: { fontSize: 14, color: '#9CA3AF' },
-  dropdownArrow: { fontSize: 16, color: '#6B7280' },
+  dropdown: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: L.border, borderRadius: L.radius.sm, padding: 14, marginBottom: 16, backgroundColor: zinc[50] },
+  dropdownText: { fontSize: 15, color: L.ink, fontWeight: '500' },
+  placeholder: { fontSize: 14, color: L.faint },
 
-  dayChip: {
-    paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20,
-    borderWidth: 1.5, borderColor: '#E5E7EB', backgroundColor: '#FAFAFA',
-  },
-  dayChipActive: { borderColor: '#4F46E5', backgroundColor: '#EEF2FF' },
-  dayChipText: { fontSize: 12.5, fontWeight: '600', color: '#6B7280' },
-  dayChipTextActive: { color: '#4F46E5' },
+  dayChip: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1.5, borderColor: L.border, backgroundColor: zinc[50] },
+  dayChipActive: { borderColor: L.primary, backgroundColor: blue[50] },
+  dayChipText: { fontSize: 12.5, fontWeight: '600', color: L.sub },
+  dayChipTextActive: { color: L.primaryText },
 
-  input: {
-    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10,
-    padding: 14, fontSize: 15, color: '#1F2937', backgroundColor: '#FAFAFA', marginBottom: 4,
-  },
+  input: { borderWidth: 1, borderColor: L.border, borderRadius: L.radius.sm, padding: 14, fontSize: 15, color: L.ink, backgroundColor: zinc[50], marginBottom: 4 },
   textArea: { minHeight: 90 },
-  hintSmall: { fontSize: 11.5, color: '#6B7280', marginTop: 6, marginBottom: 4 },
-  hintWarn: { fontSize: 12, color: '#B45309', marginTop: 10 },
+  hintSmall: { fontSize: 11.5, color: L.sub, marginTop: 6, marginBottom: 4 },
+  hintWarn: { fontSize: 12, color: L.warning.fg, marginTop: 10 },
 
-  receiptBox: {
-    borderWidth: 1.5, borderColor: '#E5E7EB', borderStyle: 'dashed', borderRadius: 10,
-    padding: 16, alignItems: 'center', backgroundColor: '#FAFAFA', marginTop: 4,
-  },
-  receiptBoxText: { fontSize: 13.5, color: '#4F46E5', fontWeight: '600' },
+  receiptBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1.5, borderColor: '#C7D2FE', borderStyle: 'dashed', borderRadius: L.radius.sm, padding: 16, backgroundColor: '#F5F3FF', marginTop: 4 },
+  receiptBoxText: { fontSize: 13.5, color: L.primaryText, fontWeight: '600' },
 
-  footer: {
-    backgroundColor: '#FFF', padding: 16, flexDirection: 'row', gap: 10,
-    borderTopWidth: 1, borderTopColor: '#F3F4F6',
-    elevation: 8, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: -2 },
-  },
-  secondaryBtn: { flex: 1, borderRadius: 12, paddingVertical: 16, alignItems: 'center', borderWidth: 1.5, borderColor: '#4F46E5' },
-  secondaryText: { color: '#4F46E5', fontSize: 15, fontWeight: '700' },
-  primaryBtn: { flex: 1, backgroundColor: '#4F46E5', borderRadius: 12, paddingVertical: 16, alignItems: 'center' },
+  footer: { backgroundColor: L.card, padding: 16, flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: L.borderSubtle, ...L.shadowLarge },
+  secondaryBtn: { flex: 1, borderRadius: L.radius.md, paddingVertical: 16, alignItems: 'center', borderWidth: 1.5, borderColor: L.primary },
+  secondaryText: { color: L.primaryText, fontSize: 15, fontWeight: '700' },
+  primaryBtn: { flex: 1, backgroundColor: L.primary, borderRadius: L.radius.md, paddingVertical: 16, alignItems: 'center' },
   primaryText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
   btnOff: { opacity: 0.55 },
 
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingTop: 16 },
-  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#E5E7EB', alignSelf: 'center', marginBottom: 16 },
-  sheetSection: { fontSize: 11, fontWeight: '800', color: '#9CA3AF', letterSpacing: 0.6, marginBottom: 4 },
-  sheetOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  sheetOptionActive: {},
+  sheet: { backgroundColor: L.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingTop: 16 },
+  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: L.border, alignSelf: 'center', marginBottom: 16 },
+  sheetSection: { fontSize: 11, fontWeight: '800', color: L.faint, letterSpacing: 0.6, marginBottom: 4 },
+  sheetOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: L.borderSubtle },
   sheetOptionText: { fontSize: 15, color: '#374151' },
-  sheetOptionTextActive: { color: '#4F46E5', fontWeight: '700' },
+  sheetOptionTextActive: { color: L.primaryText, fontWeight: '700' },
 });

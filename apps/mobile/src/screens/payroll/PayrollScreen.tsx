@@ -4,9 +4,12 @@ import {
   StatusBar, Modal, Alert,
 } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { payrollApi } from '../../services/api';
+import Icon from '../../components/Icon';
+import { L, blue, indigo, violet, zinc, chartPalette } from '../../data/luma';
 
 /* ════════ Currency helper (Indian formatting) ════════ */
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN');
@@ -26,7 +29,7 @@ function Donut({ segments, size = 168, stroke = 26 }: { segments: Segment[]; siz
         {/* track */}
         <Circle
           cx={size / 2} cy={size / 2} r={radius}
-          stroke="#F1F1F6" strokeWidth={stroke} fill="none"
+          stroke={zinc[100]} strokeWidth={stroke} fill="none"
         />
         {segments.map((seg, i) => {
           const frac = seg.value / total;
@@ -65,9 +68,8 @@ interface PaySlip {
   employerContrib: LineItem[];
   /**
    * Optional on purpose: the payroll API carries no day-count breakdown, so
-   * there is nothing real to show here. It used to be pinned to a fixed
-   * 30/22/8 even on the success path, which read as this employee's actual
-   * attendance. Absent means the section is hidden rather than invented.
+   * there is nothing real to show here. Absent means the section is hidden
+   * rather than invented.
    */
   attendance?: PaySlipAttendance | null;
 }
@@ -78,10 +80,8 @@ interface PaySlipAttendance {
 
 /**
  * What the screen is currently able to show. There is deliberately no sample
- * payslip to fall back on: this screen previously initialised with a fabricated
- * ₹88,150 slip that survived a missing employee, a thrown request AND an empty
- * result, so anyone whose data failed to load was shown a complete, official-
- * looking payslip that was not theirs.
+ * payslip to fall back on: showing one on a failed/empty load would display a
+ * complete, official-looking payslip that isn't the signed-in user's.
  */
 type LoadState = 'loading' | 'ready' | 'empty' | 'error';
 
@@ -96,6 +96,9 @@ const maskAccount = (last4?: string | null) => (last4 ? `•••••• ${la
 const fmtJoinDate = (d?: string | null) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : NOT_ON_FILE;
 
+/* Chart palette in the reference sheet's role order: Primary, Secondary, Analytical, Positive, Warning… */
+const DONUT_COLORS = chartPalette;
+
 /* ════════════════════════════════════════════════════════ */
 export default function PayrollScreen({ navigation }: any) {
   const employee = useSelector((st: RootState) => st.auth.employee);
@@ -109,8 +112,6 @@ export default function PayrollScreen({ navigation }: any) {
 
   /**
    * Identity and bank rows come from the signed-in user's own employee record.
-   * These were previously hardcoded to one person — so every user was shown
-   * someone else's name, PAN and bank IFSC as if it were their own payslip.
    */
   const employeeDetails: [string, string][] = useMemo(() => [
     ['Name', `${employee?.firstName ?? ''} ${employee?.lastName ?? ''}`.trim() || NOT_ON_FILE],
@@ -129,16 +130,12 @@ export default function PayrollScreen({ navigation }: any) {
 
   // Pull the latest real payslip; rebuild the slip from the DB figures.
   useEffect(() => {
-    // No employee record on the session means there is nothing to show. This
-    // used to return early leaving the fabricated slip on screen with no banner.
     if (!employee?.id) { setSlip(null); setHistory([]); setState('empty'); return; }
     (async () => {
       try {
         const { data } = await payrollApi.getByEmployee(employee.id);
-        const rows = Array.isArray(data) ? data : data ? [data] : [];
+        const rows: any[] = Array.isArray(data) ? data : data ? [data] : [];
         const p = rows[0];
-        // Real salary history for THIS employee, newest first. It was previously
-        // six hardcoded months of ~₹88k shown to everyone regardless of their pay.
         setHistory(
           rows.map((r: any) => ({
             month: (Number(r.month) || 1) - 1,
@@ -159,7 +156,7 @@ export default function PayrollScreen({ navigation }: any) {
               { label: 'Allowances', amount: n(p.allowances) },
             ],
             deductions: [
-              { label: 'Deductions', amount: n(p.deductions) },
+              { label: 'Statutory Deductions', amount: n(p.deductions) },
               { label: 'Income Tax (TDS)', amount: n(p.tax) },
             ],
             employerContrib: [],
@@ -169,12 +166,10 @@ export default function PayrollScreen({ navigation }: any) {
           setYear(n(p.year) || 2026);
           setState('ready');
         } else {
-          // The request succeeded and this employee genuinely has no payslips.
           setSlip(null);
           setState('empty');
         }
       } catch {
-        // Never fall back to sample figures — say so instead.
         setSlip(null);
         setHistory([]);
         setState('error');
@@ -186,8 +181,6 @@ export default function PayrollScreen({ navigation }: any) {
   const totalDeduct   = useMemo(() => (slip?.deductions ?? []).reduce((s, d) => s + d.amount, 0), [slip]);
   const netPay        = grossEarnings - totalDeduct;
 
-  /* donut: composition of gross earnings (derived from the slip) */
-  const DONUT_COLORS = ['#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#A855F7'];
   const donutSegments: Segment[] = (slip?.earnings ?? [])
     .filter(e => e.amount > 0)
     .map((e, i) => ({ label: e.label, value: e.amount, color: DONUT_COLORS[i % DONUT_COLORS.length] }));
@@ -202,89 +195,104 @@ export default function PayrollScreen({ navigation }: any) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      {/* ── Header ── */}
-      <View style={s.header}>
-        <TouchableOpacity
-          style={s.iconBtn}
-          onPress={() => navigation?.canGoBack?.() && navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Text style={s.backArrow}>←</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Payslip</Text>
-        <View style={s.headerActions}>
-          <TouchableOpacity style={s.dlBtn} onPress={() => download('PDF')}>
-            <Text style={s.dlIcon}>📄</Text>
-            <Text style={s.dlText}>PDF</Text>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        {/* ── Header ── */}
+        <View style={s.header}>
+          <TouchableOpacity
+            style={s.glassIconBtn}
+            onPress={() => navigation?.canGoBack?.() && navigation.goBack()}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Icon name="chevron-left" size={20} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity style={s.dlBtn} onPress={() => download('Excel')}>
-            <Text style={s.dlIcon}>📊</Text>
-            <Text style={s.dlText}>Excel</Text>
+          <Text style={s.headerTitle}>Payslip</Text>
+          <View style={s.headerActions}>
+            <TouchableOpacity style={s.glassPillBtn} onPress={() => download('PDF')}>
+              <Icon name="file-text" size={14} color="#FFFFFF" />
+              <Text style={s.dlText}>PDF</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.glassPillBtn} onPress={() => download('Excel')}>
+              <Icon name="download" size={14} color="#FFFFFF" />
+              <Text style={s.dlText}>Export</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* ── Month / Year filter ── */}
+        <View style={s.filterRow}>
+          <TouchableOpacity style={s.filterBox} onPress={() => setPicker('month')}>
+            <Text style={s.filterLabel}>MONTH</Text>
+            <View style={s.filterValRow}>
+              <Text style={s.filterVal}>{MONTHS[month]}</Text>
+              <Icon name="chevron-down" size={14} color="rgba(255,255,255,0.7)" />
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.filterBox} onPress={() => setPicker('year')}>
+            <Text style={s.filterLabel}>YEAR</Text>
+            <View style={s.filterValRow}>
+              <Text style={s.filterVal}>{year}</Text>
+              <Icon name="chevron-down" size={14} color="rgba(255,255,255,0.7)" />
+            </View>
           </TouchableOpacity>
         </View>
-      </View>
-
-      {/* ── Month / Year filter ── */}
-      <View style={s.filterRow}>
-        <TouchableOpacity style={s.filterBox} onPress={() => setPicker('month')}>
-          <Text style={s.filterLabel}>MONTH</Text>
-          <View style={s.filterValRow}>
-            <Text style={s.filterVal}>{MONTHS[month]}</Text>
-            <Text style={s.filterArrow}>▾</Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity style={s.filterBox} onPress={() => setPicker('year')}>
-          <Text style={s.filterLabel}>YEAR</Text>
-          <View style={s.filterValRow}>
-            <Text style={s.filterVal}>{year}</Text>
-            <Text style={s.filterArrow}>▾</Text>
-          </View>
-        </TouchableOpacity>
-      </View>
+      </LinearGradient>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
-        {/* No payslip to show. Previously this screen filled the gap with a
-            sample slip, so a failed load looked exactly like a real payslip. */}
         {!slip ? (
-          <View style={s.blankCard}>
-            <Text style={s.blankTitle}>
-              {state === 'loading' ? 'Loading your payslip…'
-                : state === 'error' ? 'Could not load your payslip'
-                : 'No payslip yet'}
-            </Text>
-            <Text style={s.blankBody}>
-              {state === 'loading' ? ' '
-                : state === 'error' ? 'We could not reach the server. Pull down or try again shortly — nothing below is your data until it loads.'
-                : 'Once payroll has been processed for you, your payslip will appear here.'}
-            </Text>
-          </View>
+          /* Error is a real Warning-state status card (tint + icon + label), per the
+             reference sheet's Status Components panel; loading/empty are transient
+             and neutral, so they stay on the plain card surface. */
+          state === 'error' ? (
+            <View style={[s.blankCard, s.statusCardWarning]}>
+              <Icon name="alert-triangle" size={22} color={L.warning.fg} />
+              <Text style={[s.blankTitle, { color: L.warning.fg }]}>Could not load your payslip</Text>
+              <Text style={s.blankBody}>We could not reach the server. Pull down or try again shortly — nothing below is your data until it loads.</Text>
+            </View>
+          ) : (
+            <View style={s.blankCard}>
+              <Text style={s.blankTitle}>{state === 'loading' ? 'Loading your payslip…' : 'No payslip yet'}</Text>
+              <Text style={s.blankBody}>
+                {state === 'loading' ? ' ' : 'Once payroll has been processed for you, your payslip will appear here.'}
+              </Text>
+            </View>
+          )
         ) : (
         <>
         {/* ── Net Pay hero ── */}
         <View style={s.netCard}>
           <View style={s.netTop}>
             <View>
-              <Text style={s.netLabel}>NET PAY</Text>
+              <Text style={s.netLabel}>NET PAY · {MONTHS[slip.month].toUpperCase()} {slip.year}</Text>
               <Text style={s.netValue}>{inr(netPay)}</Text>
-              <Text style={s.netSub}>{MONTHS[slip.month]} {slip.year}</Text>
+              <Text style={s.netSub}>Credited to {employee?.bankName ?? 'bank'} {maskAccount(employee?.bankLast4)} on {slip.paidOn}</Text>
             </View>
-            <View style={s.paidBadge}>
-              <Text style={s.paidText}>● {slip.status.toUpperCase()}</Text>
-              <Text style={s.paidDate}>Credited {slip.paidOn}</Text>
+            {/* Was previously always styled green regardless of `slip.status` — a
+                "Processing" payslip read as paid. The reference sheet's
+                colorblind-safe status pattern (icon + color + label, never
+                color alone) is applied here, keyed off the real status. */}
+            <View style={[s.paidBadge, { backgroundColor: slip.status === 'Paid' ? L.success.bg : L.warning.bg }]}>
+              <Icon name={slip.status === 'Paid' ? 'check' : 'clock'} size={11} color={slip.status === 'Paid' ? L.success.fg : L.warning.fg} strokeWidth={3} />
+              <Text style={[s.paidText, { color: slip.status === 'Paid' ? L.success.fg : L.warning.fg }]}>{slip.status}</Text>
             </View>
           </View>
           <View style={s.netSplit}>
             <View style={s.netSplitItem}>
-              <Text style={s.netSplitLabel}>Gross Earnings</Text>
-              <Text style={[s.netSplitVal, { color: '#10B981' }]}>{inr(grossEarnings)}</Text>
+              <View style={s.netSplitHead}>
+                <Icon name="chevron-up" size={12} color={L.success.solid} />
+                <Text style={s.netSplitLabel}>Gross Earnings</Text>
+              </View>
+              <Text style={[s.netSplitVal, { color: L.success.fg }]}>{inr(grossEarnings)}</Text>
             </View>
             <View style={s.netSplitDivider} />
             <View style={s.netSplitItem}>
-              <Text style={s.netSplitLabel}>Total Deductions</Text>
-              <Text style={[s.netSplitVal, { color: '#EF4444' }]}>− {inr(totalDeduct)}</Text>
+              <View style={s.netSplitHead}>
+                <Icon name="chevron-down" size={12} color={L.error.solid} />
+                <Text style={s.netSplitLabel}>Total Deductions</Text>
+              </View>
+              <Text style={[s.netSplitVal, { color: L.error.fg }]}>− {inr(totalDeduct)}</Text>
             </View>
           </View>
         </View>
@@ -319,7 +327,7 @@ export default function PayrollScreen({ navigation }: any) {
         <View style={s.card}>
           <View style={s.sectionHead}>
             <Text style={s.cardTitle}>EARNINGS</Text>
-            <Text style={[s.sectionTotal, { color: '#10B981' }]}>{inr(grossEarnings)}</Text>
+            <Text style={[s.sectionTotal, { color: L.success.fg }]}>{inr(grossEarnings)}</Text>
           </View>
           {slip.earnings.map(item => (
             <View key={item.label} style={s.lineRow}>
@@ -336,7 +344,7 @@ export default function PayrollScreen({ navigation }: any) {
         <View style={s.card}>
           <View style={s.sectionHead}>
             <Text style={s.cardTitle}>DEDUCTIONS</Text>
-            <Text style={[s.sectionTotal, { color: '#EF4444' }]}>− {inr(totalDeduct)}</Text>
+            <Text style={[s.sectionTotal, { color: L.error.fg }]}>− {inr(totalDeduct)}</Text>
           </View>
           {slip.deductions.map(item => (
             <View key={item.label} style={s.lineRow}>
@@ -344,7 +352,7 @@ export default function PayrollScreen({ navigation }: any) {
                 <Text style={s.lineLabel}>{item.label}</Text>
                 {item.note && <Text style={s.lineNote}>{item.note}</Text>}
               </View>
-              <Text style={[s.lineAmount, { color: '#EF4444' }]}>− {inr(item.amount)}</Text>
+              <Text style={[s.lineAmount, { color: L.error.fg }]}>− {inr(item.amount)}</Text>
             </View>
           ))}
         </View>
@@ -355,32 +363,39 @@ export default function PayrollScreen({ navigation }: any) {
           <Text style={s.netStripVal}>{inr(netPay)}</Text>
         </View>
 
-        {/* ── Employer contributions ── */}
-        <View style={s.card}>
-          <Text style={s.cardTitle}>EMPLOYER CONTRIBUTIONS</Text>
-          <Text style={s.cardSubtitle}>Not deducted from salary — added to your benefits</Text>
-          {slip.employerContrib.map(item => (
-            <View key={item.label} style={s.lineRow}>
-              <Text style={s.lineLabel}>{item.label}</Text>
-              <Text style={s.lineAmount}>{inr(item.amount)}</Text>
+        {/* ── Employer contributions ── only when the API actually returns line
+             items; it never has for a real payslip today, so this stays hidden
+             rather than showing a fabricated PF/gratuity figure. */}
+        {slip.employerContrib.length > 0 && (
+          <View style={[s.card, { backgroundColor: L.success.bg, borderColor: L.success.border, borderWidth: 1 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name="briefcase" size={15} color={L.success.fg} />
+              <Text style={[s.cardTitle, { color: L.success.fg }]}>EMPLOYER CONTRIBUTIONS</Text>
             </View>
-          ))}
-        </View>
+            <Text style={s.cardSubtitle}>Not deducted from your salary — added to your benefits on top of net pay</Text>
+            {slip.employerContrib.map(item => (
+              <View key={item.label} style={s.lineRow}>
+                <Text style={s.lineLabel}>{item.label}</Text>
+                <Text style={s.lineAmount}>{inr(item.amount)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {/* ── Attendance ── only when payroll actually carries the day counts.
              The API has no such fields today, so this stays hidden rather than
-             showing a fixed 30/22/8 as if it were this person's attendance. */}
+             showing a fixed figure as if it were this person's attendance. */}
         {slip.attendance && (
           <View style={s.card}>
             <Text style={s.cardTitle}>ATTENDANCE (THIS CYCLE)</Text>
             <View style={s.attGrid}>
               {[
-                { label: 'Paid Days',   value: slip.attendance.paidDays,  color: '#4F46E5' },
-                { label: 'Present',     value: slip.attendance.present,   color: '#10B981' },
-                { label: 'Paid Leaves', value: slip.attendance.paidLeaves, color: '#06B6D4' },
-                { label: 'LOP Days',    value: slip.attendance.lop,       color: '#EF4444' },
-                { label: 'Week-offs',   value: slip.attendance.weekOffs,  color: '#F59E0B' },
-                { label: 'Total Days',  value: slip.attendance.totalDays, color: '#6B7280' },
+                { label: 'Paid Days',   value: slip.attendance.paidDays,  color: blue[500] },
+                { label: 'Present',     value: slip.attendance.present,   color: L.success.solid },
+                { label: 'Paid Leaves', value: slip.attendance.paidLeaves, color: violet[500] },
+                { label: 'LOP Days',    value: slip.attendance.lop,       color: L.error.solid },
+                { label: 'Week-offs',   value: slip.attendance.weekOffs,  color: L.warning.solid },
+                { label: 'Total Days',  value: slip.attendance.totalDays, color: zinc[500] },
               ].map(a => (
                 <View key={a.label} style={s.attCell}>
                   <Text style={[s.attValue, { color: a.color }]}>{a.value}</Text>
@@ -393,9 +408,7 @@ export default function PayrollScreen({ navigation }: any) {
         </>
         )}
 
-        {/* ── Employee details ── (from the signed-in user's own record).
-             Outside the payslip block on purpose: identity and bank rows come
-             from the employee record, so they stay useful with no payslip. */}
+        {/* ── Employee details ── (from the signed-in user's own record). */}
         <View style={s.card}>
           <Text style={s.cardTitle}>EMPLOYEE DETAILS</Text>
           {employeeDetails.map(([k, v]) => (
@@ -439,11 +452,14 @@ export default function PayrollScreen({ navigation }: any) {
             >
               <View>
                 <Text style={s.histMonth}>{MONTHS[h.month]} {h.year}</Text>
-                <Text style={s.histStatus}>● {h.status}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 }}>
+                  <View style={[s.histDot, { backgroundColor: h.status === 'Paid' ? L.success.solid : L.warning.solid }]} />
+                  <Text style={[s.histStatus, { color: h.status === 'Paid' ? L.success.fg : L.warning.fg }]}>{h.status}</Text>
+                </View>
               </View>
               <View style={s.histRight}>
                 <Text style={s.histNet}>{inr(h.net)}</Text>
-                <Text style={s.histArrow}>›</Text>
+                <Icon name="chevron-right" size={16} color={zinc[300]} />
               </View>
             </TouchableOpacity>
           ))}
@@ -452,12 +468,12 @@ export default function PayrollScreen({ navigation }: any) {
         {/* ── Download buttons ── */}
         <View style={s.downloadRow}>
           <TouchableOpacity style={[s.downloadBtn, s.pdfBtn]} onPress={() => download('PDF')}>
-            <Text style={s.downloadIcon}>📄</Text>
+            <Icon name="download" size={16} color="#FFFFFF" />
             <Text style={s.downloadText}>Download PDF</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[s.downloadBtn, s.excelBtn]} onPress={() => download('Excel')}>
-            <Text style={s.downloadIcon}>📊</Text>
-            <Text style={[s.downloadText, { color: '#065F46' }]}>Export Excel</Text>
+            <Icon name="file-text" size={16} color={L.success.fg} />
+            <Text style={[s.downloadText, { color: L.success.fg }]}>Export Excel</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -481,7 +497,7 @@ export default function PayrollScreen({ navigation }: any) {
                     }}
                   >
                     <Text style={[s.sheetOptionText, active && s.sheetOptionActive]}>{opt.label}</Text>
-                    {active && <Text style={s.sheetCheck}>✓</Text>}
+                    {active && <Icon name="check" size={16} color={L.primaryText} strokeWidth={3} />}
                   </TouchableOpacity>
                 );
               })}
@@ -495,83 +511,78 @@ export default function PayrollScreen({ navigation }: any) {
 
 /* ════════════════════════════════════════════════════════ */
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
+  root: { flex: 1, backgroundColor: L.page },
 
   /* header */
   header: {
-    backgroundColor: '#1E1B4B',
     paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
-  iconBtn:       { width: 32, alignItems: 'flex-start' },
-  backArrow:     { fontSize: 24, color: '#FFF', fontWeight: '600' },
-  headerTitle:   { flex: 1, fontSize: 20, fontWeight: '700', color: '#FFF' },
-  headerActions: { flexDirection: 'row', gap: 8 },
-  dlBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+  glassIconBtn: {
+    width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder,
   },
-  dlIcon: { fontSize: 13 },
+  headerTitle:   { flex: 1, fontSize: 20, fontWeight: '700', color: '#FFF', marginLeft: 8 },
+  headerActions: { flexDirection: 'row', gap: 8 },
+  glassPillBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder,
+    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7,
+  },
   dlText: { fontSize: 12, color: '#FFF', fontWeight: '600' },
 
   /* filter */
   filterRow: {
     flexDirection: 'row', gap: 12,
-    backgroundColor: '#1E1B4B',
-    paddingHorizontal: 16, paddingBottom: 16,
+    paddingHorizontal: 16, paddingBottom: 18,
   },
   filterBox: {
-    flex: 1, backgroundColor: 'rgba(255,255,255,0.10)',
-    borderRadius: 10, padding: 12,
+    flex: 1, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder,
+    borderRadius: L.radius.sm, padding: 12,
   },
-  filterLabel:  { fontSize: 10, color: 'rgba(255,255,255,0.55)', fontWeight: '700', letterSpacing: 0.6, marginBottom: 4 },
+  filterLabel:  { fontSize: 10, color: 'rgba(255,255,255,0.65)', fontWeight: '700', letterSpacing: 0.6, marginBottom: 4 },
   filterValRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   filterVal:    { fontSize: 15, color: '#FFF', fontWeight: '700' },
-  filterArrow:  { fontSize: 12, color: 'rgba(255,255,255,0.7)' },
 
   scroll: { flex: 1 },
 
-  /* empty / error state — shown instead of a payslip, never alongside one */
-  blankCard: { backgroundColor: '#FFF', borderRadius: 14, padding: 20, marginHorizontal: 16, marginTop: 16, alignItems: 'center', gap: 6 },
-  blankTitle: { fontSize: 15, fontWeight: '700', color: '#1F2937', textAlign: 'center' },
-  blankBody: { fontSize: 13, color: '#6B7280', textAlign: 'center', lineHeight: 19 },
-
-  /* offline banner */
-  offline: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginHorizontal: 16, marginTop: 12 },
-  offlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#F59E0B' },
-  offlineTx: { fontSize: 12, color: '#B45309', fontWeight: '600' },
+  /* empty / error state */
+  blankCard: { backgroundColor: L.card, borderRadius: L.radius.lg, padding: 20, marginHorizontal: 16, marginTop: 16, alignItems: 'center', gap: 6 },
+  blankTitle: { fontSize: 15, fontWeight: '700', color: L.ink, textAlign: 'center' },
+  blankBody: { fontSize: 13, color: L.sub, textAlign: 'center', lineHeight: 19 },
+  /* Status-component tint (Warning role) for the error state, per the reference sheet. */
+  statusCardWarning: { backgroundColor: L.warning.bg, borderWidth: 1, borderColor: L.warning.border },
 
   /* net hero */
   netCard: {
-    backgroundColor: '#FFF', margin: 16, marginBottom: 12,
-    borderRadius: 16, padding: 18,
-    elevation: 3, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 },
+    backgroundColor: L.card, margin: 16, marginBottom: 12,
+    borderRadius: L.radius.lg, padding: 18,
+    ...L.shadowMedium,
   },
   netTop:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  netLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '700', letterSpacing: 0.8 },
-  netValue: { fontSize: 32, fontWeight: '800', color: '#1F2937', marginTop: 2 },
-  netSub:   { fontSize: 13, color: '#6B7280', marginTop: 2 },
-  paidBadge:{ alignItems: 'flex-end' },
-  paidText: { fontSize: 11, fontWeight: '800', color: '#10B981', letterSpacing: 0.5 },
-  paidDate: { fontSize: 10, color: '#9CA3AF', marginTop: 4 },
+  netLabel: { fontSize: 11, color: L.faint, fontWeight: '700', letterSpacing: 0.6 },
+  netValue: { fontSize: 32, fontWeight: '800', color: L.ink, marginTop: 4 },
+  netSub:   { fontSize: 12.5, color: L.sub, marginTop: 4 },
+  paidBadge:{ flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  paidText: { fontSize: 11, fontWeight: '800' },
   netSplit: {
     flexDirection: 'row', alignItems: 'center',
-    marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#F3F4F6',
+    marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: L.borderSubtle,
   },
   netSplitItem:    { flex: 1 },
-  netSplitDivider: { width: 1, height: 36, backgroundColor: '#F3F4F6' },
-  netSplitLabel:   { fontSize: 12, color: '#6B7280', marginBottom: 4 },
+  netSplitHead:    { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
+  netSplitDivider: { width: 1, height: 36, backgroundColor: L.borderSubtle },
+  netSplitLabel:   { fontSize: 12, color: L.sub },
   netSplitVal:     { fontSize: 17, fontWeight: '700' },
 
   /* generic card */
   card: {
-    backgroundColor: '#FFF', marginHorizontal: 16, marginBottom: 12,
-    borderRadius: 16, padding: 16,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
+    backgroundColor: L.card, marginHorizontal: 16, marginBottom: 12,
+    borderRadius: L.radius.lg, padding: 16,
+    ...L.shadowMedium,
   },
   cardTitle:    { fontSize: 12, fontWeight: '700', color: '#374151', letterSpacing: 0.8 },
-  cardSubtitle: { fontSize: 11, color: '#9CA3AF', marginTop: 4, marginBottom: 4 },
+  cardSubtitle: { fontSize: 11, color: L.faint, marginTop: 4, marginBottom: 4 },
 
   sectionHead:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   sectionTotal: { fontSize: 14, fontWeight: '800' },
@@ -580,67 +591,63 @@ const s = StyleSheet.create({
   donutWrap:  { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
   donutChart: { width: 168, height: 168, alignItems: 'center', justifyContent: 'center' },
   donutCenter:{ position: 'absolute', alignItems: 'center' },
-  donutCenterLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '600' },
-  donutCenterVal:   { fontSize: 16, fontWeight: '800', color: '#1F2937' },
+  donutCenterLabel: { fontSize: 11, color: L.faint, fontWeight: '600' },
+  donutCenterVal:   { fontSize: 16, fontWeight: '800', color: L.ink },
   legend:     { flex: 1, paddingLeft: 16, gap: 10 },
   legendRow:  { flexDirection: 'row', alignItems: 'center' },
   legendDot:  { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
   legendLabel:{ flex: 1, fontSize: 12, color: '#374151', fontWeight: '500' },
-  legendPct:  { fontSize: 12, color: '#1F2937', fontWeight: '700' },
+  legendPct:  { fontSize: 12, color: L.ink, fontWeight: '700' },
 
   /* line items */
   lineRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F9FAFB' },
   lineLeft:   { flex: 1 },
-  lineLabel:  { fontSize: 14, color: '#1F2937', fontWeight: '500' },
-  lineNote:   { fontSize: 11, color: '#9CA3AF', marginTop: 2 },
-  lineAmount: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
+  lineLabel:  { fontSize: 14, color: L.ink, fontWeight: '500' },
+  lineNote:   { fontSize: 11, color: L.faint, marginTop: 2 },
+  lineAmount: { fontSize: 14, fontWeight: '700', color: L.ink },
 
   /* net strip */
   netStrip: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: '#1E1B4B', marginHorizontal: 16, marginBottom: 12,
-    borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16,
+    backgroundColor: indigo[900], marginHorizontal: 16, marginBottom: 12,
+    borderRadius: L.radius.md, paddingVertical: 14, paddingHorizontal: 16,
   },
   netStripLabel: { fontSize: 13, color: 'rgba(255,255,255,0.8)', fontWeight: '500' },
   netStripVal:   { fontSize: 20, fontWeight: '800', color: '#FFF' },
 
   /* attendance */
   attGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 },
-  attCell: {
-    width: '33.33%', alignItems: 'center', paddingVertical: 12,
-  },
+  attCell: { width: '33.33%', alignItems: 'center', paddingVertical: 12 },
   attValue: { fontSize: 22, fontWeight: '800' },
-  attLabel: { fontSize: 11, color: '#6B7280', marginTop: 4 },
+  attLabel: { fontSize: 11, color: L.sub, marginTop: 4 },
 
   /* key-value */
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#F9FAFB' },
-  kvKey: { fontSize: 13, color: '#6B7280' },
-  kvVal: { fontSize: 13, color: '#1F2937', fontWeight: '600' },
-  kvNote: { fontSize: 11.5, color: '#9CA3AF', marginTop: 8, lineHeight: 16 },
+  kvKey: { fontSize: 13, color: L.sub },
+  kvVal: { fontSize: 13, color: L.ink, fontWeight: '600' },
+  kvNote: { fontSize: 11.5, color: L.faint, marginTop: 8, lineHeight: 16 },
 
   /* history */
   histRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F9FAFB' },
-  histMonth:  { fontSize: 14, fontWeight: '600', color: '#1F2937' },
-  histStatus: { fontSize: 11, color: '#10B981', fontWeight: '600', marginTop: 2 },
+  histMonth:  { fontSize: 14, fontWeight: '600', color: L.ink },
+  histDot:    { width: 6, height: 6, borderRadius: 3 },
+  histStatus: { fontSize: 11, fontWeight: '600' },
   histRight:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  histNet:    { fontSize: 15, fontWeight: '700', color: '#1F2937' },
-  histArrow:  { fontSize: 20, color: '#D1D5DB' },
+  histNet:    { fontSize: 15, fontWeight: '700', color: L.ink },
 
   /* download buttons */
   downloadRow: { flexDirection: 'row', gap: 12, marginHorizontal: 16, marginTop: 4 },
-  downloadBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, paddingVertical: 15 },
-  pdfBtn:      { backgroundColor: '#4F46E5' },
-  excelBtn:    { backgroundColor: '#D1FAE5' },
-  downloadIcon:{ fontSize: 16 },
+  downloadBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: L.radius.md, paddingVertical: 15 },
+  pdfBtn:      { backgroundColor: L.primary },
+  excelBtn:    { backgroundColor: L.success.bg, borderWidth: 1, borderColor: L.success.border },
   downloadText:{ fontSize: 14, fontWeight: '700', color: '#FFF' },
 
   /* picker sheet */
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet:   { backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingTop: 16 },
-  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#E5E7EB', alignSelf: 'center', marginBottom: 16 },
-  sheetTitle:  { fontSize: 16, fontWeight: '700', color: '#1F2937', marginBottom: 8 },
-  sheetOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
+  sheet:   { backgroundColor: L.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingTop: 16 },
+  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: L.border, alignSelf: 'center', marginBottom: 16 },
+  sheetTitle:  { fontSize: 16, fontWeight: '700', color: L.ink, marginBottom: 8 },
+  sheetOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: L.borderSubtle },
   sheetOptionText:   { fontSize: 15, color: '#374151' },
-  sheetOptionActive: { color: '#4F46E5', fontWeight: '700' },
-  sheetCheck:        { color: '#4F46E5', fontWeight: '700', fontSize: 16 },
+  sheetOptionActive: { color: L.primaryText, fontWeight: '700' },
 });

@@ -3,11 +3,14 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Modal, StatusBar, ActivityIndicator, Alert, Linking,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import { claimApi, claimCategoryApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { claimStatusMeta, WITHDRAWABLE_STATUSES } from '../../data/claimStatus';
+import Icon from '../../components/Icon';
+import { L, blue, zinc } from '../../data/luma';
 
 const money = (n: number | string | null | undefined) => `₹${Math.round(Number(n ?? 0)).toLocaleString('en-IN')}`;
 const fmtDate = (iso?: string | null) => {
@@ -81,7 +84,7 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
   if (loading || !claim) {
     return (
       <View style={[s.root, { alignItems: 'center', justifyContent: 'center' }]}>
-        <ActivityIndicator color="#4F46E5" />
+        <ActivityIndicator color={L.primary} />
       </View>
     );
   }
@@ -103,9 +106,7 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
     setBusy(true);
     try {
       await claimApi.decide(id, { action, ...extra });
-      setDecisionModal(null);
-      setDecisionAmount('');
-      setDecisionReason('');
+      setDecisionModal(null); setDecisionAmount(''); setDecisionReason('');
       await load();
     } catch (e) {
       Alert.alert('Could not save decision', getErrorMessage(e));
@@ -177,9 +178,7 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
         paymentReference: paymentReference.trim() || undefined,
         paymentMethod: paymentMethod.trim() || undefined,
       });
-      setSettlementModal(null);
-      setPaymentReference('');
-      setPaymentMethod('');
+      setSettlementModal(null); setPaymentReference(''); setPaymentMethod('');
       await load();
     } catch (e) {
       Alert.alert('Could not update settlement', getErrorMessage(e));
@@ -190,21 +189,22 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E1B4B" />
-      <View style={s.header}>
-        <TouchableOpacity style={s.iconBtn} onPress={() => navigation?.goBack?.()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Text style={s.backArrow}>←</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Claim Details</Text>
-      </View>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.header}>
+          <TouchableOpacity style={s.glassIconBtn} onPress={() => navigation?.goBack?.()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Icon name="chevron-left" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={s.headerTitle}>Claim Details</Text>
+        </View>
+      </LinearGradient>
 
       <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={s.card}>
           <View style={s.topRow}>
             <Text style={s.category}>{categoryName || 'Claim'}</Text>
-            <View style={[s.statusChip, { backgroundColor: meta.bg }]}>
-              <Text style={[s.statusChipText, { color: meta.color }]}>{meta.label}</Text>
-            </View>
+            <View style={[s.statusChip, { backgroundColor: meta.bg }]}><Text style={[s.statusChipText, { color: meta.color }]}>{meta.label}</Text></View>
           </View>
 
           <View style={s.amountsRow}>
@@ -213,16 +213,10 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
               <Text style={s.amountValue}>{money(claim.claimedAmount)}</Text>
             </View>
             {claim.approvedAmount != null && (
-              <View style={s.amountBox}>
-                <Text style={s.amountLabel}>Approved</Text>
-                <Text style={[s.amountValue, { color: '#065F46' }]}>{money(claim.approvedAmount)}</Text>
-              </View>
+              <View style={s.amountBox}><Text style={s.amountLabel}>Approved</Text><Text style={[s.amountValue, { color: L.success.fg }]}>{money(claim.approvedAmount)}</Text></View>
             )}
             {claim.rejectedAmount != null && Number(claim.rejectedAmount) > 0 && (
-              <View style={s.amountBox}>
-                <Text style={s.amountLabel}>Adjusted</Text>
-                <Text style={[s.amountValue, { color: '#991B1B' }]}>{money(claim.rejectedAmount)}</Text>
-              </View>
+              <View style={s.amountBox}><Text style={s.amountLabel}>Adjusted</Text><Text style={[s.amountValue, { color: L.error.fg }]}>{money(claim.rejectedAmount)}</Text></View>
             )}
           </View>
 
@@ -236,30 +230,30 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
 
           {claim.status === 'REVISION_REQUIRED' && !!claim.revisionReason && (
             <View style={s.warnBox}>
-              <Text style={s.warnTitle}>Revision requested</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Icon name="alert-triangle" size={13} color={L.error.fg} />
+                <Text style={s.warnTitle}>Revision requested</Text>
+              </View>
               <Text style={s.warnText}>{claim.revisionReason}</Text>
             </View>
           )}
         </View>
 
-        {/* ── Receipts ── */}
         {receipts.length > 0 && (
           <View style={s.card}>
             <Text style={s.formTitle}>RECEIPTS</Text>
             {receipts.map((r: any) => (
-              <TouchableOpacity
-                key={r.id}
-                style={s.receiptRow}
-                onPress={() => r.downloadUrl && Linking.openURL(r.downloadUrl)}
-              >
-                <Text style={s.receiptName}>📎 {r.fileName}</Text>
+              <TouchableOpacity key={r.id} style={s.receiptRow} onPress={() => r.downloadUrl && Linking.openURL(r.downloadUrl)}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Icon name="file-text" size={14} color={zinc[500]} />
+                  <Text style={s.receiptName}>{r.fileName}</Text>
+                </View>
                 {!!r.downloadUrl && <Text style={s.receiptLink}>View</Text>}
               </TouchableOpacity>
             ))}
           </View>
         )}
 
-        {/* ── Approval timeline ── */}
         {timeline.length > 0 && (
           <View style={s.card}>
             <Text style={s.formTitle}>APPROVAL TIMELINE</Text>
@@ -280,7 +274,6 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
           </View>
         )}
 
-        {/* ── Settlement ── */}
         {settlement && (
           <View style={s.card}>
             <Text style={s.formTitle}>SETTLEMENT</Text>
@@ -292,7 +285,6 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
           </View>
         )}
 
-        {/* ── Employee: resubmit after revision ── */}
         {canResubmit && (
           <View style={s.card}>
             <Text style={s.formTitle}>RESUBMIT</Text>
@@ -304,55 +296,46 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
           </View>
         )}
 
-        {/* ── Employee: withdraw ── */}
         {canWithdraw && (
           <TouchableOpacity style={s.withdrawBtn} onPress={handleWithdraw} disabled={busy}>
+            <Icon name="x" size={14} color={L.error.fg} />
             <Text style={s.withdrawText}>Withdraw Claim</Text>
           </TouchableOpacity>
         )}
 
-        {/* ── Approver: decide ── */}
         {canDecide && (
           <View style={s.card}>
             <Text style={s.formTitle}>YOUR DECISION</Text>
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
               <TouchableOpacity style={[s.actBtn, s.approveBtn]} onPress={confirmApprove} disabled={busy}>
-                <Text style={s.approveTx}>✓ Approve Full</Text>
+                <Icon name="check" size={13} color="#FFF" strokeWidth={3} /><Text style={s.approveTx}>Approve Full</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[s.actBtn, s.partialBtn]} onPress={() => { setDecisionAmount(String(claim.claimedAmount)); setDecisionModal('partial'); }} disabled={busy}>
-                <Text style={s.partialTx}>◐ Partial</Text>
+                <Icon name="pie-chart" size={13} color={L.primaryText} /><Text style={s.partialTx}>Partial</Text>
               </TouchableOpacity>
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity style={[s.actBtn, s.revisionBtn]} onPress={() => setDecisionModal('revision')} disabled={busy}>
-                <Text style={s.revisionTx}>↺ Revision</Text>
+                <Icon name="refresh-cw" size={13} color={L.warning.fg} /><Text style={s.revisionTx}>Revision</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[s.actBtn, s.rejectBtn]} onPress={() => setDecisionModal('reject')} disabled={busy}>
-                <Text style={s.rejectTx}>✕ Reject</Text>
+                <Icon name="x" size={13} color={L.error.fg} /><Text style={s.rejectTx}>Reject</Text>
               </TouchableOpacity>
             </View>
           </View>
         )}
 
-        {/* ── Finance/HR/Admin: settlement ── */}
         {canAdvanceSettlement && (
-          <TouchableOpacity
-            style={s.primaryBtnMargin}
-            onPress={() => setSettlementModal(settlementStage)}
-            disabled={busy}
-          >
+          <TouchableOpacity style={s.primaryBtnMargin} onPress={() => setSettlementModal(settlementStage)} disabled={busy}>
             <Text style={s.primaryText}>{settlementStage === 'processing' ? 'Mark Processing' : 'Mark Settled / Reimbursed'}</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
 
-      {/* ── Decision modal ── */}
       <Modal visible={!!decisionModal} transparent animationType="fade" onRequestClose={() => setDecisionModal(null)}>
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
-            <Text style={s.modalTitle}>
-              {decisionModal === 'partial' ? 'Partially approve' : decisionModal === 'reject' ? 'Reject claim' : 'Request revision'}
-            </Text>
+            <Text style={s.modalTitle}>{decisionModal === 'partial' ? 'Partially approve' : decisionModal === 'reject' ? 'Reject claim' : 'Request revision'}</Text>
             {decisionModal === 'partial' && (
               <>
                 <Text style={s.modalSub}>Approved amount (out of {money(claim.claimedAmount)})</Text>
@@ -360,18 +343,9 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
               </>
             )}
             <Text style={s.modalSub}>{decisionModal === 'partial' ? 'Reason for adjustment' : 'Reason'}</Text>
-            <TextInput
-              style={s.modalInput}
-              placeholder="Explain your decision — the employee will see this"
-              placeholderTextColor="#9CA3AF"
-              value={decisionReason}
-              onChangeText={setDecisionReason}
-              multiline
-            />
+            <TextInput style={s.modalInput} placeholder="Explain your decision — the employee will see this" placeholderTextColor={zinc[400]} value={decisionReason} onChangeText={setDecisionReason} multiline />
             <View style={s.modalActions}>
-              <TouchableOpacity style={[s.modalBtn, s.modalCancel]} onPress={() => setDecisionModal(null)}>
-                <Text style={s.modalCancelTx}>Cancel</Text>
-              </TouchableOpacity>
+              <TouchableOpacity style={[s.modalBtn, s.modalCancel]} onPress={() => setDecisionModal(null)}><Text style={s.modalCancelTx}>Cancel</Text></TouchableOpacity>
               <TouchableOpacity style={[s.modalBtn, s.modalConfirm]} onPress={submitDecisionModal} disabled={busy}>
                 {busy ? <ActivityIndicator color="#FFF" /> : <Text style={s.modalConfirmTx}>Confirm</Text>}
               </TouchableOpacity>
@@ -380,19 +354,16 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
         </View>
       </Modal>
 
-      {/* ── Settlement modal ── */}
       <Modal visible={!!settlementModal} transparent animationType="fade" onRequestClose={() => setSettlementModal(null)}>
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
             <Text style={s.modalTitle}>{settlementStage === 'processing' ? 'Mark payment processing' : 'Mark settled'}</Text>
             <Text style={s.modalSub}>Payment reference (optional)</Text>
-            <TextInput style={s.input} value={paymentReference} onChangeText={setPaymentReference} placeholder="e.g. NEFT-2026-08123" placeholderTextColor="#9CA3AF" />
+            <TextInput style={s.input} value={paymentReference} onChangeText={setPaymentReference} placeholder="e.g. NEFT-2026-08123" placeholderTextColor={zinc[400]} />
             <Text style={s.modalSub}>Payment method (optional)</Text>
-            <TextInput style={s.input} value={paymentMethod} onChangeText={setPaymentMethod} placeholder="e.g. Bank transfer, Payroll" placeholderTextColor="#9CA3AF" />
+            <TextInput style={s.input} value={paymentMethod} onChangeText={setPaymentMethod} placeholder="e.g. Bank transfer, Payroll" placeholderTextColor={zinc[400]} />
             <View style={s.modalActions}>
-              <TouchableOpacity style={[s.modalBtn, s.modalCancel]} onPress={() => setSettlementModal(null)}>
-                <Text style={s.modalCancelTx}>Cancel</Text>
-              </TouchableOpacity>
+              <TouchableOpacity style={[s.modalBtn, s.modalCancel]} onPress={() => setSettlementModal(null)}><Text style={s.modalCancelTx}>Cancel</Text></TouchableOpacity>
               <TouchableOpacity style={[s.modalBtn, s.modalConfirm]} onPress={submitSettlement} disabled={busy}>
                 {busy ? <ActivityIndicator color="#FFF" /> : <Text style={s.modalConfirmTx}>Confirm</Text>}
               </TouchableOpacity>
@@ -405,89 +376,80 @@ export default function ClaimDetailScreen({ navigation, route }: any) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F3F4F6' },
-  header: {
-    backgroundColor: '#1E1B4B', paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16,
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-  },
-  iconBtn: { width: 36, alignItems: 'flex-start' },
-  backArrow: { fontSize: 24, color: '#FFF', fontWeight: '600' },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  glassIconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder },
   headerTitle: { fontSize: 19, fontWeight: '700', color: '#FFF' },
 
   scroll: { flex: 1 },
-  card: {
-    backgroundColor: '#FFF', margin: 16, marginBottom: 0, marginTop: 16, borderRadius: 16, padding: 18,
-    elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
-  },
+  card: { backgroundColor: L.card, marginHorizontal: 16, marginTop: 16, borderRadius: L.radius.lg, padding: 18, ...L.shadowMedium },
 
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  category: { fontSize: 17, fontWeight: '800', color: '#1F2937' },
+  category: { fontSize: 17, fontWeight: '800', color: L.ink },
   statusChip: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   statusChipText: { fontSize: 11.5, fontWeight: '700' },
 
   amountsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  amountBox: { flex: 1, backgroundColor: '#F9FAFB', borderRadius: 10, padding: 12 },
-  amountLabel: { fontSize: 11, color: '#6B7280', fontWeight: '600', marginBottom: 4 },
-  amountValue: { fontSize: 16, fontWeight: '800', color: '#1F2937' },
+  amountBox: { flex: 1, backgroundColor: zinc[50], borderRadius: L.radius.sm, padding: 12 },
+  amountLabel: { fontSize: 11, color: L.sub, fontWeight: '600', marginBottom: 4 },
+  amountValue: { fontSize: 16, fontWeight: '800', color: L.ink },
 
   rowsBlock: { gap: 2 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  infoK: { fontSize: 12.5, color: '#6B7280' },
-  infoV: { fontSize: 12.5, color: '#1F2937', fontWeight: '600', maxWidth: '65%', textAlign: 'right' },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: L.borderSubtle },
+  infoK: { fontSize: 12.5, color: L.sub },
+  infoV: { fontSize: 12.5, color: L.ink, fontWeight: '600', maxWidth: '65%', textAlign: 'right' },
 
-  warnBox: { marginTop: 14, backgroundColor: '#FEF2F2', borderRadius: 10, padding: 12, borderLeftWidth: 3, borderLeftColor: '#EF4444' },
-  warnTitle: { fontSize: 12, fontWeight: '700', color: '#991B1B', marginBottom: 3 },
-  warnText: { fontSize: 13, color: '#7F1D1D', lineHeight: 18 },
+  warnBox: { marginTop: 14, backgroundColor: L.error.bg, borderRadius: L.radius.sm, padding: 12, borderLeftWidth: 3, borderLeftColor: L.error.solid },
+  warnTitle: { fontSize: 12, fontWeight: '700', color: L.error.fg },
+  warnText: { fontSize: 13, color: L.error.fg, lineHeight: 18, marginTop: 3 },
 
   formTitle: { fontSize: 12, fontWeight: '700', color: '#374151', letterSpacing: 0.8, marginBottom: 12 },
 
-  receiptRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  receiptName: { fontSize: 13.5, color: '#1F2937' },
-  receiptLink: { fontSize: 12.5, color: '#4F46E5', fontWeight: '700' },
+  receiptRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: L.borderSubtle },
+  receiptName: { fontSize: 13.5, color: L.ink },
+  receiptLink: { fontSize: 12.5, color: L.primaryText, fontWeight: '700' },
 
   timelineRow: { flexDirection: 'row', gap: 12, paddingVertical: 10 },
-  timelineDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5E7EB', marginTop: 4 },
-  timelineDotDone: { backgroundColor: '#4F46E5' },
-  timelineStep: { fontSize: 13, fontWeight: '700', color: '#1F2937' },
-  timelineStatus: { fontSize: 12.5, color: '#6B7280', marginTop: 2 },
+  timelineDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: zinc[300], marginTop: 4 },
+  timelineDotDone: { backgroundColor: L.primary },
+  timelineStep: { fontSize: 13, fontWeight: '700', color: L.ink },
+  timelineStatus: { fontSize: 12.5, color: L.sub, marginTop: 2 },
   timelineComment: { fontSize: 12.5, color: '#374151', marginTop: 3, fontStyle: 'italic' },
-  timelineWhen: { fontSize: 11, color: '#9CA3AF', marginTop: 3 },
+  timelineWhen: { fontSize: 11, color: L.faint, marginTop: 3 },
 
-  label: { fontSize: 11, fontWeight: '700', color: '#6B7280', letterSpacing: 0.8, marginBottom: 8, marginTop: 4 },
-  input: {
-    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10,
-    padding: 12, fontSize: 14, color: '#1F2937', backgroundColor: '#FAFAFA', marginBottom: 12,
-  },
+  label: { fontSize: 11, fontWeight: '700', color: L.sub, letterSpacing: 0.8, marginBottom: 8, marginTop: 4 },
+  input: { borderWidth: 1, borderColor: L.border, borderRadius: L.radius.sm, padding: 12, fontSize: 14, color: L.ink, backgroundColor: zinc[50], marginBottom: 12 },
 
-  primaryBtn: { backgroundColor: '#4F46E5', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  primaryBtnMargin: { backgroundColor: '#4F46E5', borderRadius: 12, paddingVertical: 15, alignItems: 'center', margin: 16, marginTop: 16 },
+  primaryBtn: { backgroundColor: L.primary, borderRadius: L.radius.md, paddingVertical: 14, alignItems: 'center' },
+  primaryBtnMargin: { backgroundColor: L.primary, borderRadius: L.radius.md, paddingVertical: 15, alignItems: 'center', margin: 16, marginTop: 16 },
   primaryText: { color: '#FFF', fontSize: 14.5, fontWeight: '700' },
 
   withdrawBtn: {
-    margin: 16, marginTop: 16, borderRadius: 12, paddingVertical: 14, alignItems: 'center',
-    borderWidth: 1.5, borderColor: '#FCA5A5', backgroundColor: '#FEF2F2',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    margin: 16, marginTop: 16, borderRadius: L.radius.md, paddingVertical: 14,
+    borderWidth: 1.5, borderColor: L.error.border, backgroundColor: L.error.bg,
   },
-  withdrawText: { color: '#DC2626', fontSize: 14.5, fontWeight: '700' },
+  withdrawText: { color: L.error.fg, fontSize: 14.5, fontWeight: '700' },
 
-  actBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  approveBtn: { backgroundColor: '#4F46E5' },
+  actBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: L.radius.sm },
+  approveBtn: { backgroundColor: L.primary },
   approveTx: { color: '#FFF', fontWeight: '700', fontSize: 13 },
   partialBtn: { backgroundColor: '#EEF2FF', borderWidth: 1, borderColor: '#C7D2FE' },
-  partialTx: { color: '#4F46E5', fontWeight: '700', fontSize: 13 },
-  revisionBtn: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A' },
-  revisionTx: { color: '#B45309', fontWeight: '700', fontSize: 13 },
-  rejectBtn: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
-  rejectTx: { color: '#DC2626', fontWeight: '700', fontSize: 13 },
+  partialTx: { color: L.primaryText, fontWeight: '700', fontSize: 13 },
+  revisionBtn: { backgroundColor: L.warning.bg, borderWidth: 1, borderColor: L.warning.border },
+  revisionTx: { color: L.warning.fg, fontWeight: '700', fontSize: 13 },
+  rejectBtn: { backgroundColor: L.error.bg, borderWidth: 1, borderColor: L.error.border },
+  rejectTx: { color: L.error.fg, fontWeight: '700', fontSize: 13 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(17,24,39,0.55)', justifyContent: 'center', paddingHorizontal: 24 },
-  modalCard: { backgroundColor: '#FFF', borderRadius: 18, padding: 20 },
-  modalTitle: { fontSize: 17, fontWeight: '800', color: '#1F2937', marginBottom: 10 },
-  modalSub: { fontSize: 12.5, color: '#6B7280', marginBottom: 6, fontWeight: '600' },
-  modalInput: { minHeight: 76, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, fontSize: 14, color: '#1F2937', textAlignVertical: 'top', backgroundColor: '#F9FAFB' },
+  modalCard: { backgroundColor: L.card, borderRadius: L.radius.xl, padding: 20 },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: L.ink, marginBottom: 10 },
+  modalSub: { fontSize: 12.5, color: L.sub, marginBottom: 6, fontWeight: '600' },
+  modalInput: { minHeight: 76, borderWidth: 1, borderColor: L.border, borderRadius: L.radius.md, padding: 12, fontSize: 14, color: L.ink, textAlignVertical: 'top', backgroundColor: zinc[50] },
   modalActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  modalBtn: { flex: 1, paddingVertical: 13, borderRadius: 12, alignItems: 'center' },
-  modalCancel: { backgroundColor: '#F3F4F6' },
-  modalCancelTx: { color: '#1F2937', fontWeight: '700', fontSize: 14 },
-  modalConfirm: { backgroundColor: '#4F46E5' },
+  modalBtn: { flex: 1, paddingVertical: 13, borderRadius: L.radius.md, alignItems: 'center' },
+  modalCancel: { backgroundColor: zinc[100] },
+  modalCancelTx: { color: L.ink, fontWeight: '700', fontSize: 14 },
+  modalConfirm: { backgroundColor: L.primary },
   modalConfirmTx: { color: '#FFF', fontWeight: '700', fontSize: 14 },
 });
