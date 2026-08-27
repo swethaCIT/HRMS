@@ -68,6 +68,17 @@ function calendarGrid(year: number, month: number): { date: Date; cur: boolean }
   return days;
 }
 function countDays(from: Date, to: Date): number { return Math.floor(Math.abs(to.getTime() - from.getTime()) / 86400000) + 1; }
+/* Format a Date for the editable From/To fields — matches what the user types. */
+function fmtField(d: Date): string { return d.toLocaleDateString('en-GB'); }
+/* Parse a DD/MM/YYYY string the employee typed. Returns null until it is a real, complete date. */
+function parseDMY(s: string): Date | null {
+  const m = s.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const day = +m[1], mon = +m[2], yr = +m[3];
+  const d = new Date(yr, mon - 1, day);
+  if (d.getFullYear() !== yr || d.getMonth() !== mon - 1 || d.getDate() !== day) return null;
+  return d;
+}
 function fmtDate(d: Date): string { return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }); }
 function fmtISO(iso: string): string { const d = new Date(iso); if (isNaN(d.getTime())) return iso; return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }); }
 
@@ -78,6 +89,9 @@ export default function LeavesScreen({ navigation }: any) {
   const [month, setMonth]         = useState(today.getMonth());
   const [fromDate, setFromDate]   = useState<Date | null>(null);
   const [toDate, setToDate]       = useState<Date | null>(null);
+  /* Raw text of the editable date fields — kept in sync with fromDate/toDate below. */
+  const [fromText, setFromText]   = useState('');
+  const [toText, setToText]       = useState('');
   const [selecting, setSelecting] = useState<'from'|'to'|null>(null);
   const [leaveType, setLeaveType] = useState('Casual Leave');
   const [reason, setReason]       = useState('');
@@ -125,6 +139,34 @@ export default function LeavesScreen({ navigation }: any) {
 
   useLivePolling(useCallback(() => { loadLeaves(); loadBalance(); }, [loadLeaves, loadBalance]));
 
+  /* Keep the text fields mirroring the selected dates — whether the change came
+   * from a calendar tap or from a swap while typing. Typing an incomplete date
+   * leaves fromDate/toDate untouched, so this never clobbers a half-typed value. */
+  useEffect(() => { setFromText(fromDate ? fmtField(fromDate) : ''); }, [fromDate]);
+  useEffect(() => { setToText(toDate ? fmtField(toDate) : ''); }, [toDate]);
+
+  function jumpTo(d: Date) { setYear(d.getFullYear()); setMonth(d.getMonth()); }
+
+  function onFromTextChange(t: string) {
+    setFromText(t);
+    const d = parseDMY(t);
+    if (!d) return;
+    setSelecting(null);
+    setFromDate(d);
+    if (toDate && toDate < d) setToDate(null); // typed start is past the old end — drop it
+    jumpTo(d);
+  }
+
+  function onToTextChange(t: string) {
+    setToText(t);
+    const d = parseDMY(t);
+    if (!d) return;
+    setSelecting(null);
+    setToDate(d);
+    if (fromDate && fromDate > d) setFromDate(null); // typed end is before the old start — drop it
+    jumpTo(d);
+  }
+
   const grid = calendarGrid(year, month);
   const rows: typeof grid[] = Array.from({ length: 6 }, (_, i) => grid.slice(i * 7, i * 7 + 7));
   const approvedLeaveDates = React.useMemo(() => {
@@ -140,12 +182,14 @@ export default function LeavesScreen({ navigation }: any) {
   function nextMonth() { if (month===11){setMonth(0);setYear(y=>y+1);}else setMonth(m=>m+1); }
 
   function handleDayPress(date: Date) {
-    if (!selecting) return;
-    if (selecting === 'from') { setFromDate(date); setToDate(null); setSelecting('to'); }
-    else {
-      if (fromDate && date < fromDate) { setToDate(fromDate); setFromDate(date); }
+    // Tapping a day while completing the range sets the To date; any other tap
+    // (no field active, or the From field active) starts a fresh range.
+    if (selecting === 'to' && fromDate) {
+      if (date < fromDate) { setToDate(fromDate); setFromDate(date); }
       else setToDate(date);
       setSelecting(null);
+    } else {
+      setFromDate(date); setToDate(null); setSelecting('to');
     }
   }
 
@@ -294,23 +338,45 @@ export default function LeavesScreen({ navigation }: any) {
           <View style={s.dateRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>From Date</Text>
-              <TouchableOpacity style={[s.dateBox, selecting==='from' && s.dateBoxActive]} onPress={() => { setFromDate(null); setToDate(null); setSelecting('from'); }}>
-                <Text style={fromDate ? s.dateVal : s.datePlaceholder}>{fromDate ? fromDate.toLocaleDateString('en-GB') : 'DD/MM/YYYY'}</Text>
-                <Icon name="calendar" size={14} color={zinc[500]} />
-              </TouchableOpacity>
+              <View style={[s.dateBox, selecting==='from' && s.dateBoxActive]}>
+                <TextInput
+                  style={s.dateInput}
+                  value={fromText}
+                  onChangeText={onFromTextChange}
+                  onFocus={() => setSelecting('from')}
+                  placeholder="DD/MM/YYYY"
+                  placeholderTextColor={L.faint}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
+                />
+                <TouchableOpacity onPress={() => setSelecting(selecting==='from' ? null : 'from')} hitSlop={{ top:8,bottom:8,left:8,right:8 }}>
+                  <Icon name="calendar" size={14} color={zinc[500]} />
+                </TouchableOpacity>
+              </View>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>To Date</Text>
-              <TouchableOpacity style={[s.dateBox, selecting==='to' && s.dateBoxActive]} onPress={() => fromDate && setSelecting('to')}>
-                <Text style={toDate ? s.dateVal : s.datePlaceholder}>{toDate ? toDate.toLocaleDateString('en-GB') : 'DD/MM/YYYY'}</Text>
-                <Icon name="calendar" size={14} color={zinc[500]} />
-              </TouchableOpacity>
+              <View style={[s.dateBox, selecting==='to' && s.dateBoxActive]}>
+                <TextInput
+                  style={s.dateInput}
+                  value={toText}
+                  onChangeText={onToTextChange}
+                  onFocus={() => setSelecting('to')}
+                  placeholder="DD/MM/YYYY"
+                  placeholderTextColor={L.faint}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
+                />
+                <TouchableOpacity onPress={() => setSelecting(selecting==='to' ? null : 'to')} hitSlop={{ top:8,bottom:8,left:8,right:8 }}>
+                  <Icon name="calendar" size={14} color={zinc[500]} />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
 
           {selecting && (
             <View style={s.hint}>
-              <Text style={s.hintText}>{selecting==='from' ? 'Tap a date on the calendar above to set From Date' : 'Tap a date on the calendar above to set To Date'}</Text>
+              <Text style={s.hintText}>Type a date as DD/MM/YYYY, or tap a day on the calendar above to set the {selecting==='from' ? 'From Date' : 'To Date'}.</Text>
             </View>
           )}
 
@@ -473,6 +539,7 @@ const s = StyleSheet.create({
   dateBoxActive: { borderColor: L.primary, backgroundColor: blue[50] },
   datePlaceholder: { fontSize:13, color: L.faint },
   dateVal:         { fontSize:13, color: L.ink, fontWeight:'600' },
+  dateInput:       { flex:1, fontSize:13, color: L.ink, fontWeight:'600', padding:0, marginRight:8 },
 
   hint: { backgroundColor: blue[50], borderRadius:8, padding:10, marginBottom:14, borderLeftWidth:3, borderLeftColor: L.primary },
   hintText: { fontSize:12, color: L.primaryText, fontWeight:'500', lineHeight:18 },
