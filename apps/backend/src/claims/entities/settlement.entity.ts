@@ -34,10 +34,10 @@ export class Settlement {
   @Column({ type: 'date', nullable: true })
   paymentDate: Date | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   paymentReference: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   paymentMethod: string | null;
 
   @CreateDateColumn()

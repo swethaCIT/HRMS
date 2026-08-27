@@ -27,7 +27,7 @@ export class ClaimReceipt {
 
   /** SHA-256 of the file bytes — used by duplicate-detection rules that include 'receiptHash'. */
   @Index()
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   fileHash: string | null;
 
   @Column()

@@ -44,11 +44,11 @@ export class Claim {
    * mean inventing a project for them. Those simply route by role as before.
    */
   @Index()
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   projectId: string | null;
 
   /** Locked at submission; null while still DRAFT (drafts do not lock a policy). */
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   policyId: string | null;
 
   @Column({ type: 'int', nullable: true })
@@ -113,7 +113,7 @@ export class Claim {
   currentStepOrder: number;
 
   /** BenefitBalance row this claim reserved against, when its policy is a reserved COMPENSATION_BENEFIT. Null for BUSINESS_EXPENSE claims. */
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   benefitBalanceId: string | null;
 
   /** Amount currently held in that balance's reservedAmount for this claim — 0 once approved (consumed), rejected, or cancelled (released). */
@@ -127,7 +127,7 @@ export class Claim {
   @Column({ type: 'text', nullable: true })
   adjustmentReason: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   cancelledBy: string | null;
 
   @Column({ type: 'text', nullable: true })

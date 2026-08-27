@@ -28,7 +28,7 @@ export class ClaimApproval {
   approverType: ApproverType;
 
   /** The user who actually decided (or is assigned to decide) this step. */
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   approverId: string | null;
 
   @Column({ type: 'enum', enum: ApprovalAction, nullable: true })

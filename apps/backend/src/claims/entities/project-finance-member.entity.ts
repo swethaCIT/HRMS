@@ -38,7 +38,7 @@ export class ProjectFinanceMember {
   @Column()
   projectId: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   projectName: string | null;
 
   /** users.id of the finance user. Must hold the `finance` role. */
@@ -47,10 +47,10 @@ export class ProjectFinanceMember {
   userId: string;
 
   /** Denormalised so the roster screen needs no join. */
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   email: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   name: string | null;
 
   /**
@@ -62,8 +62,8 @@ export class ProjectFinanceMember {
   isPrimary: boolean;
 
   /* ── Audit ── */
-  @Column({ nullable: true }) addedById: string | null;
-  @Column({ nullable: true }) addedByName: string | null;
+  @Column({ type: 'varchar', nullable: true }) addedById: string | null;
+  @Column({ type: 'varchar', nullable: true }) addedByName: string | null;
 
   @CreateDateColumn()
   createdAt: Date;
