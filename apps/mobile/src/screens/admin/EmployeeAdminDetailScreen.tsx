@@ -3,9 +3,12 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
   TextInput, Alert, ActivityIndicator,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { T, avatarColor, initialsOf } from '../../data/managerData';
 import { employeeApi, payrollApi, userApi, fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 /**
  * Everything an administrator can do to one person, in one place: promote or
@@ -241,11 +244,11 @@ export default function EmployeeAdminDetailScreen({ navigation, route }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
           <TouchableOpacity style={st.back} onPress={() => navigation?.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Text style={st.backTx}>‹</Text>
+            <Icon name="chevron-left" size={19} color="#FFFFFF" />
           </TouchableOpacity>
           <View style={[st.avatar, { backgroundColor: avatarColor(name) }]}>
             <Text style={st.avatarTx}>{initialsOf(name)}</Text>
@@ -255,7 +258,7 @@ export default function EmployeeAdminDetailScreen({ navigation, route }: any) {
             <Text style={st.hSub}>{emp.employeeId}{emp.user?.email ? ` · ${emp.user.email}` : ''}</Text>
           </View>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView style={st.scroll} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
 
@@ -411,12 +414,11 @@ function Chips({ label, options, value, onPick }: { label: string; options: Chip
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
+  root: { flex: 1, backgroundColor: L.page },
   center: { alignItems: 'center', justifyContent: 'center', gap: 8 },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   avatarTx: { color: '#FFF', fontWeight: '800', fontSize: 14 },
   hTitle: { color: '#FFF', fontSize: 17, fontWeight: '800' },

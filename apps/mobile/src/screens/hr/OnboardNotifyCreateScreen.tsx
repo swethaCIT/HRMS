@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput, Alert, ActivityIndicator } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { T } from '../../data/hrData';
 import { onboardNotifyApi, employeeApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 type EmployeeType = 'fresher' | 'experienced';
 
@@ -101,16 +104,16 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
-          <TouchableOpacity onPress={() => navigation?.goBack()} style={st.back}><Text style={st.backTx}>‹</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation?.goBack()} style={st.back}><Icon name="chevron-left" size={19} color="#FFFFFF" /></TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={st.hTitle}>New Onboarding</Text>
             <Text style={st.hSub}>Collect a new hire's details before they join</Text>
           </View>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView style={st.body} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <View style={st.card}>
@@ -197,11 +200,10 @@ export default function OnboardNotifyCreateScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { fontSize: 20, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
 

@@ -5,6 +5,7 @@
    ════════════════════════════════════════════════════════ */
 
 import { Priority } from './ticketTaxonomy';
+import { IconName } from '../components/Icon';
 
 /* ── Design tokens (single source of truth for the manager screens) ── */
 export const T = {
@@ -82,11 +83,12 @@ export const TEAM: TeamMember[] = [
 export type ApprovalKind = 'leave' | 'ticket' | 'regularization' | 'expense';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
-export const KIND_META: Record<ApprovalKind, { label: string; icon: string; tint: keyof typeof TINT }> = {
-  leave:          { label: 'Leave Request',    icon: '🏖️', tint: 'amber' },
-  ticket:         { label: 'Ticket Approval',  icon: '🎫', tint: 'blue' },
-  regularization: { label: 'Regularization',   icon: '⏱️', tint: 'purple' },
-  expense:        { label: 'Expense Claim',    icon: '🧾', tint: 'green' },
+/** `icon` names an Icon.tsx SVG icon, not an emoji glyph — rendered via <Icon name={...}>. */
+export const KIND_META: Record<ApprovalKind, { label: string; icon: IconName; tint: keyof typeof TINT }> = {
+  leave:          { label: 'Leave Request',    icon: 'calendar',     tint: 'amber' },
+  ticket:         { label: 'Ticket Approval',  icon: 'tag',          tint: 'blue' },
+  regularization: { label: 'Regularization',   icon: 'clock',        tint: 'purple' },
+  expense:        { label: 'Expense Claim',    icon: 'credit-card',  tint: 'green' },
 };
 export const TINT = {
   amber: T.amber, blue: T.blue, purple: T.purple, green: T.green, red: T.red,

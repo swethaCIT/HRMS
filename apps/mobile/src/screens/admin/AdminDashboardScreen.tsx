@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
 import { fetchNotifications } from '../../store/slices/notificationsSlice';
@@ -9,6 +10,7 @@ import { userApi, analyticsApi, employeeApi } from '../../services/api';
 import { T, initialsOf, avatarColor } from '../../data/managerData';
 import Icon, { IconName } from '../../components/Icon';
 import GoalsSection from '../projects/GoalsSection';
+import { L, blue } from '../../data/luma';
 
 function greeting() {
   const h = new Date().getHours();
@@ -32,13 +34,6 @@ const ROLE_META: Record<Role, { label: string; bg: string; fg: string; solid: st
 };
 const roleMeta = (r: string) => ROLE_META[(r as Role)] ?? { label: r, bg: T.line, fg: T.sub, solid: T.faint };
 
-const MOCK_USERS: ApiUser[] = [
-  { id: 'u-admin', email: 'admin@hrms.com', role: 'admin', isActive: true, createdAt: '2026-06-01' },
-  { id: 'u-hr', email: 'hr@hrms.com', role: 'hr', isActive: true, createdAt: '2026-06-04' },
-  { id: 'u-mgr', email: 'manager@hrms.com', role: 'manager', isActive: true, createdAt: '2026-06-08' },
-  { id: 'u-emp', email: 'employee@hrms.com', role: 'employee', isActive: true, createdAt: '2026-06-20' },
-];
-
 export default function AdminDashboardScreen({ navigation }: any) {
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useSelector((s: RootState) => s.auth);
@@ -54,7 +49,13 @@ export default function AdminDashboardScreen({ navigation }: any) {
     try {
       const { data } = await userApi.getAll();
       setUsers(Array.isArray(data) ? data : []);
-    } catch { setUsers(MOCK_USERS); failed = true; }
+    } catch {
+      // Was falling back to four hardcoded accounts (including a fake
+      // "admin@hrms.com") on any failure, so a real admin reviewing Recent
+      // Users could act on people who don't exist. Keep whatever was last
+      // loaded and say the list may be stale, instead of inventing users.
+      failed = true;
+    }
 
     try {
       const { data } = await analyticsApi.summary();
@@ -115,8 +116,8 @@ export default function AdminDashboardScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerTop}>
           <View style={{ flex: 1 }}>
             <Text style={st.hDate}>{headerDate}</Text>
@@ -128,7 +129,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
               <Icon name="bell" size={18} color="#FFFFFF" />
               {unread > 0 && <View style={st.bellDot} />}
             </TouchableOpacity>
-            <TouchableOpacity style={[st.avatar, { backgroundColor: T.primary }]} onPress={() => navigation?.navigate('Profile')} activeOpacity={0.8}>
+            <TouchableOpacity style={st.avatar} onPress={() => navigation?.navigate('Profile')} activeOpacity={0.8}>
               <Text style={st.avatarTx}>{initialsOf(name)}</Text>
             </TouchableOpacity>
           </View>
@@ -139,7 +140,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
             <Text style={st.switchTx}>Admin control center</Text>
           </View>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         style={st.body}
@@ -149,8 +150,8 @@ export default function AdminDashboardScreen({ navigation }: any) {
       >
         {offline && (
           <View style={st.offline}>
-            <View style={[st.svcDot, { backgroundColor: T.amber.solid }]} />
-            <Text style={st.offlineTx}>Backend unreachable · showing demo data</Text>
+            <Icon name="alert-triangle" size={13} color={T.amber.fg} />
+            <Text style={st.offlineTx}>Backend unreachable · this list may be incomplete or stale</Text>
           </View>
         )}
 
@@ -228,7 +229,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
             </TouchableOpacity>
           </View>
           <View style={st.card}>
-            {recent.length === 0 && <Text style={st.empty}>No users yet.</Text>}
+            {recent.length === 0 && <Text style={st.empty}>{offline ? 'Could not load users.' : 'No users yet.'}</Text>}
             {recent.map((u, i) => {
               const m = roleMeta(u.role);
               const uname = u.email.split('@')[0].replace(/\./g, ' ');
@@ -256,16 +257,16 @@ export default function AdminDashboardScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 18, paddingHorizontal: 20 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 18, paddingHorizontal: 20 },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   hDate: { fontSize: 11, color: 'rgba(255,255,255,0.6)', letterSpacing: 0.8, fontWeight: '500' },
   hGreet: { fontSize: 22, fontWeight: '700', color: '#FFF', marginTop: 2 },
   hName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2, textTransform: 'capitalize' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bell: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  bellDot: { position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: T.header },
-  avatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.3)' },
+  bell: { width: 38, height: 38, borderRadius: 19, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
+  bellDot: { position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: L.error.solid, borderWidth: 1.5, borderColor: blue[600] },
+  avatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder },
   avatarTx: { color: '#FFF', fontWeight: '700', fontSize: 13 },
   switchPill: { marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
   switchLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },

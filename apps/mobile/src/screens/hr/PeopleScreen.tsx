@@ -2,9 +2,12 @@ import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { PRESENCE_META, initialsOf, avatarColor, TeamMember } from '../../data/managerData';
 import { T } from '../../data/hrData';
 import { useDirectory } from '../../utils/useOrgAnalytics';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 export default function PeopleScreen({ navigation }: any) {
   const [q, setQ] = useState('');
@@ -62,8 +65,8 @@ export default function PeopleScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.titleRow}>
           <Text style={st.hTitle}>People</Text>
           {/* One onboarding pipeline, one entry point. This used to open a
@@ -71,12 +74,12 @@ export default function PeopleScreen({ navigation }: any) {
               so HR had two buttons that did different things and only one of
               them fed the review-and-forward process. */}
           <TouchableOpacity style={st.inviteBtn} onPress={() => navigation?.navigate('OnboardNotifyCreate')}>
-            <Text style={st.inviteBtnTx}>＋ Invite</Text>
+            <Icon name="plus" size={13} color="#FFF" /><Text style={st.inviteBtnTx}>Invite</Text>
           </TouchableOpacity>
         </View>
         <Text style={st.hSub}>{people.length} employees · {departments.length - 1} departments{live ? ' · live' : ''}</Text>
         <View style={st.searchBox}>
-          <Text style={{ fontSize: 15 }}>🔍</Text>
+          <Icon name="search" size={15} color="rgba(255,255,255,0.7)" />
           <TextInput
             style={st.searchInput}
             placeholder="Search name, role, employee ID"
@@ -85,7 +88,7 @@ export default function PeopleScreen({ navigation }: any) {
             onChangeText={setQ}
           />
         </View>
-      </View>
+      </LinearGradient>
 
       <View style={st.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
@@ -100,12 +103,12 @@ export default function PeopleScreen({ navigation }: any) {
       <ScrollView style={st.body} contentContainerStyle={{ padding: 16, paddingBottom: 96 }} showsVerticalScrollIndicator={false}>
         {offline && (
           <View style={st.offline}>
-            <View style={st.offlineDot} />
+            <Icon name="alert-triangle" size={13} color={T.amber.fg} />
             <Text style={st.offlineTx}>Backend unreachable · directory unavailable</Text>
           </View>
         )}
         {list.length === 0 && (
-          <View style={st.empty}><Text style={{ fontSize: 38 }}>🔍</Text><Text style={st.emptyTx}>No employees match</Text></View>
+          <View style={st.empty}><Icon name="search" size={32} color={T.faint} /><Text style={st.emptyTx}>No employees match</Text></View>
         )}
         {list.map((p) => {
           const pm = PRESENCE_META[p.presence];
@@ -138,10 +141,10 @@ export default function PeopleScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  inviteBtn: { backgroundColor: T.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  inviteBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
   inviteBtnTx: { color: '#FFF', fontWeight: '700', fontSize: 13 },
   hTitle: { fontSize: 22, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 2 },

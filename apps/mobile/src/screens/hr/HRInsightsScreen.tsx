@@ -2,14 +2,16 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, StatusBar, Dimensions, RefreshControl,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, G, Line, Polyline } from 'react-native-svg';
 import { T } from '../../data/hrData';
 import { analyticsApi } from '../../services/api';
+import Icon from '../../components/Icon';
+import { L, blue, chartPalette } from '../../data/luma';
 
 const { width } = Dimensions.get('window');
-const PALETTE = ['#4F46E5', '#EC4899', '#0EA5E9', '#10B981', '#F59E0B', '#8B5CF6', '#14B8A6', '#EF4444'];
 const withColors = (arr: { label: string; value: number }[]) =>
-  arr.map((d, i) => ({ ...d, color: PALETTE[i % PALETTE.length] }));
+  arr.map((d, i) => ({ ...d, color: chartPalette[i % chartPalette.length] }));
 
 
 /* ── Donut ── */
@@ -123,15 +125,15 @@ export default function HRInsightsScreen() {
   const womenRow = genderData.find((d: any) => /women|female/i.test(d.label));
   const womenPct = womenRow ? Math.round((womenRow.value / genderTotal) * 100) : 0;
 
-  const deptDistribution = orgHeadcount.map((d: any, i: number) => ({ ...d, color: d.color ?? PALETTE[i % PALETTE.length] }));
+  const deptDistribution = orgHeadcount.map((d: any, i: number) => ({ ...d, color: d.color ?? chartPalette[i % chartPalette.length] }));
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <Text style={st.hTitle}>Org Insights</Text>
         <Text style={st.hSub}>{total} employees · {departments} departments</Text>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         style={st.body}
@@ -141,8 +143,8 @@ export default function HRInsightsScreen() {
       >
         {offline && (
           <View style={st.offline}>
-            <View style={st.offlineDot} />
-            <Text style={st.offlineTx}>Backend unreachable · showing demo data</Text>
+            <Icon name="alert-triangle" size={13} color={T.amber.fg} />
+            <Text style={st.offlineTx}>Backend unreachable · list may be incomplete or stale</Text>
           </View>
         )}
 
@@ -286,8 +288,8 @@ export default function HRInsightsScreen() {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 18, paddingHorizontal: 20 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 18, paddingHorizontal: 20 },
   hTitle: { fontSize: 22, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
   body: { flex: 1 },

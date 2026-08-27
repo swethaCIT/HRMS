@@ -2,9 +2,12 @@ import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Linking,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   T, TEAM, PRESENCE_META, initialsOf, avatarColor, TeamMember,
 } from '../../data/managerData';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 
 export default function TeamMemberDetailScreen({ route, navigation }: any) {
@@ -18,15 +21,15 @@ export default function TeamMemberDetailScreen({ route, navigation }: any) {
   if (!m) {
     return (
       <View style={st.root}>
-        <StatusBar barStyle="light-content" backgroundColor={T.header} />
-        <View style={st.header}>
+        <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+        <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
           <TouchableOpacity onPress={() => navigation?.goBack?.()} style={st.back}>
-            <Text style={st.backTx}>‹</Text>
+            <Icon name="chevron-left" size={19} color="#FFFFFF" />
           </TouchableOpacity>
           <Text style={st.hTitle}>Team member</Text>
-        </View>
+        </LinearGradient>
         <View style={st.notFound}>
-          <Text style={{ fontSize: 40 }}>🔍</Text>
+          <Icon name="search" size={36} color={T.faint} />
           <Text style={st.notFoundTx}>That team member could not be found.</Text>
           <TouchableOpacity style={st.notFoundBtn} onPress={() => navigation?.goBack?.()}>
             <Text style={st.notFoundBtnTx}>Go back</Text>
@@ -40,11 +43,11 @@ export default function TeamMemberDetailScreen({ route, navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      <View style={st.header}>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <TouchableOpacity onPress={() => navigation?.goBack?.()} style={st.back}>
-          <Text style={st.backTx}>‹</Text>
+          <Icon name="chevron-left" size={19} color="#FFFFFF" />
         </TouchableOpacity>
 
         <View style={st.profile}>
@@ -63,16 +66,16 @@ export default function TeamMemberDetailScreen({ route, navigation }: any) {
 
         <View style={st.contactRow}>
           <TouchableOpacity style={st.contactBtn} onPress={() => Linking.openURL(`tel:${m.phone.replace(/\s/g, '')}`)}>
-            <Text style={st.contactEmoji}>📞</Text><Text style={st.contactTx}>Call</Text>
+            <Icon name="user" size={14} color="#FFF" /><Text style={st.contactTx}>Call</Text>
           </TouchableOpacity>
           <TouchableOpacity style={st.contactBtn} onPress={() => Linking.openURL(`mailto:${m.email}`)}>
-            <Text style={st.contactEmoji}>✉️</Text><Text style={st.contactTx}>Email</Text>
+            <Icon name="inbox" size={14} color="#FFF" /><Text style={st.contactTx}>Email</Text>
           </TouchableOpacity>
           <TouchableOpacity style={st.contactBtn} onPress={() => navigation?.navigate('Approvals')}>
-            <Text style={st.contactEmoji}>✅</Text><Text style={st.contactTx}>Approvals</Text>
+            <Icon name="check-square" size={14} color="#FFF" /><Text style={st.contactTx}>Approvals</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView style={st.body} contentContainerStyle={{ padding: 16, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
         {/* Attendance %, utilization and review scores are not tracked by the
@@ -90,13 +93,13 @@ export default function TeamMemberDetailScreen({ route, navigation }: any) {
         {/* quick facts */}
         <View style={st.statGrid}>
           {[
-            { e: '🆔', l: 'Employee ID', v: m.employeeId },
-            { e: '📅', l: 'Leave balance', v: m.leaveBalance != null ? `${m.leaveBalance} days` : '—' },
-            { e: '🗂️', l: 'Open requests', v: `${m.pending}` },
-            { e: '📞', l: 'Phone', v: m.phone },
+            { icon: 'tag' as const, l: 'Employee ID', v: m.employeeId },
+            { icon: 'calendar' as const, l: 'Leave balance', v: m.leaveBalance != null ? `${m.leaveBalance} days` : '—' },
+            { icon: 'inbox' as const, l: 'Open requests', v: `${m.pending}` },
+            { icon: 'user' as const, l: 'Phone', v: m.phone },
           ].map((s) => (
             <View key={s.l} style={st.statCard}>
-              <Text style={st.statEmoji}>{s.e}</Text>
+              <Icon name={s.icon} size={16} color={T.primary} />
               <Text style={st.statVal}>{s.v}</Text>
               <Text style={st.statLabel}>{s.l}</Text>
             </View>
@@ -146,10 +149,9 @@ export default function TeamMemberDetailScreen({ route, navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 20, paddingHorizontal: 20 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 20, paddingHorizontal: 20 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { color: '#FFF', fontSize: 18, fontWeight: '700', marginTop: 10 },
 
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
@@ -160,15 +162,14 @@ const st = StyleSheet.create({
   profile: { alignItems: 'center', marginTop: 4 },
   avatar: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(255,255,255,0.25)' },
   avatarTx: { color: '#FFF', fontWeight: '800', fontSize: 26 },
-  presenceDot: { position: 'absolute', bottom: 2, right: 2, width: 18, height: 18, borderRadius: 9, borderWidth: 3, borderColor: T.header },
+  presenceDot: { position: 'absolute', bottom: 2, right: 2, width: 18, height: 18, borderRadius: 9, borderWidth: 3, borderColor: blue[600] },
   name: { fontSize: 20, fontWeight: '700', color: '#FFF', marginTop: 12 },
   desig: { fontSize: 13, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
   presChip: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5, marginTop: 10 },
   presChipTx: { fontSize: 11.5, fontWeight: '700' },
 
   contactRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
-  contactBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingVertical: 11 },
-  contactEmoji: { fontSize: 14 },
+  contactBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, borderRadius: 12, paddingVertical: 11 },
   contactTx: { color: '#FFF', fontWeight: '600', fontSize: 13 },
 
   body: { flex: 1 },
@@ -178,8 +179,7 @@ const st = StyleSheet.create({
   ringRow: { flexDirection: 'row', justifyContent: 'space-around' },
 
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
-  statCard: { width: '47%', flexGrow: 1, backgroundColor: T.card, borderRadius: 14, padding: 14, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
-  statEmoji: { fontSize: 18, marginBottom: 8 },
+  statCard: { width: '47%', flexGrow: 1, backgroundColor: T.card, borderRadius: 14, padding: 14, gap: 8, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
   statVal: { fontSize: 15, fontWeight: '800', color: T.ink },
   statLabel: { fontSize: 11, color: T.sub, marginTop: 2 },
 

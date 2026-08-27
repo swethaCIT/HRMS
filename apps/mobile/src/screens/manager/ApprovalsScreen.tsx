@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Alert, LayoutAnimation, Platform, UIManager,
   RefreshControl, Modal, TextInput,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
 import { decideApproval, approveAllPending, fetchApprovals, clearActionError } from '../../store/slices/approvalsSlice';
@@ -10,6 +11,8 @@ import { useLivePolling } from '../../utils/useLivePolling';
 import {
   T, KIND_META, TINT, ApprovalStatus, initialsOf, avatarColor,
 } from '../../data/managerData';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -79,14 +82,14 @@ export default function ApprovalsScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
       {/* ── Header ── */}
-      <View style={st.header}>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
           {navigation?.canGoBack?.() && (
             <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}>
-              <Text style={st.backTx}>‹</Text>
+              <Icon name="chevron-left" size={19} color="#FFFFFF" />
             </TouchableOpacity>
           )}
           <View style={{ flex: 1 }}>
@@ -111,7 +114,7 @@ export default function ApprovalsScreen({ navigation }: any) {
             </TouchableOpacity>
           ))}
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         style={st.body}
@@ -128,7 +131,7 @@ export default function ApprovalsScreen({ navigation }: any) {
 
         {visible.length === 0 && (
           <View style={st.empty}>
-            <Text style={{ fontSize: 40 }}>{offline ? '📡' : tab === 'pending' ? '🎉' : '📭'}</Text>
+            <Icon name={offline ? 'alert-triangle' : tab === 'pending' ? 'check-square' : 'inbox'} size={34} color={T.faint} />
             <Text style={st.emptyTx}>
               {offline
                 ? "Couldn't reach the server — pull down to retry"
@@ -147,7 +150,7 @@ export default function ApprovalsScreen({ navigation }: any) {
                 {/* top row */}
                 <View style={st.cardTop}>
                   <View style={[st.kindTag, { backgroundColor: tint.bg }]}>
-                    <Text style={{ fontSize: 11 }}>{meta.icon}</Text>
+                    <Icon name={meta.icon} size={11} color={tint.fg} />
                     <Text style={[st.kindTagTx, { color: tint.fg }]}>{meta.label}</Text>
                   </View>
                   <Text style={st.metaRight}>{it.meta}</Text>
@@ -197,18 +200,23 @@ export default function ApprovalsScreen({ navigation }: any) {
               {it.status === 'pending' ? (
                 <View style={st.actions}>
                   <TouchableOpacity style={[st.actBtn, st.rejectBtn]} onPress={() => onReject(it.id)}>
-                    <Text style={st.rejectTx}>✕  Reject</Text>
+                    <Icon name="x" size={13} color="#DC2626" strokeWidth={3} />
+                    <Text style={st.rejectTx}>Reject</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[st.actBtn, st.approveBtn]} onPress={() => onApprove(it.id)}>
-                    <Text style={st.approveTx}>✓  Approve</Text>
+                    <Icon name="check" size={13} color="#FFF" strokeWidth={3} />
+                    <Text style={st.approveTx}>Approve</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
                 <View style={[st.resultBar, { backgroundColor: it.status === 'approved' ? T.green.bg : T.red.bg }]}>
-                  <Text style={[st.resultTx, { color: it.status === 'approved' ? T.green.fg : T.red.fg }]}>
-                    {it.status === 'approved' ? '✓  Approved' : '✕  Rejected'}
-                    {it.decidedAt ? `  ·  ${it.decidedAt}` : ''}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <Icon name={it.status === 'approved' ? 'check' : 'x'} size={12} color={it.status === 'approved' ? T.green.fg : T.red.fg} strokeWidth={3} />
+                    <Text style={[st.resultTx, { color: it.status === 'approved' ? T.green.fg : T.red.fg }]}>
+                      {it.status === 'approved' ? 'Approved' : 'Rejected'}
+                      {it.decidedAt ? `  ·  ${it.decidedAt}` : ''}
+                    </Text>
+                  </View>
                   {it.status === 'rejected' && !!it.decisionNote && (
                     <Text style={st.resultNote} numberOfLines={2}>“{it.decisionNote}”</Text>
                   )}
@@ -249,12 +257,11 @@ export default function ApprovalsScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
+  root: { flex: 1, backgroundColor: L.page },
 
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 0, paddingHorizontal: 16 },
+  header: { paddingTop: 48, paddingBottom: 0, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { fontSize: 20, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
   allBtn: { backgroundColor: '#FFF', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
@@ -301,7 +308,7 @@ const st = StyleSheet.create({
   submitted: { fontSize: 11, color: T.faint, marginTop: 12 },
 
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  actBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  actBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10 },
   rejectBtn: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
   rejectTx: { color: '#DC2626', fontWeight: '700', fontSize: 13 },
   approveBtn: { backgroundColor: T.primary },

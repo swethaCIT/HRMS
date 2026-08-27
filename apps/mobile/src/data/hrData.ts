@@ -5,6 +5,7 @@
    ════════════════════════════════════════════════════════ */
 
 import { T, TINT, TeamMember, TEAM } from './managerData';
+import { IconName } from '../components/Icon';
 
 export { T, TINT };
 
@@ -22,12 +23,13 @@ export const HR_PEOPLE: TeamMember[] = [...TEAM, ...EXTRA_PEOPLE];
 export type HRRequestKind = 'document' | 'leave' | 'profile' | 'onboarding' | 'asset';
 export type HRRequestStatus = 'pending' | 'issued' | 'rejected';
 
-export const HR_KIND_META: Record<HRRequestKind, { label: string; icon: string; tint: keyof typeof TINT; action: string }> = {
-  document:   { label: 'Document Request', icon: '📄', tint: 'blue',   action: 'Issue' },
-  leave:      { label: 'Leave Approval',   icon: '🏖️', tint: 'amber',  action: 'Approve' },
-  profile:    { label: 'Profile Change',   icon: '✏️', tint: 'purple', action: 'Approve' },
-  onboarding: { label: 'Onboarding',       icon: '🚀', tint: 'green',  action: 'Complete' },
-  asset:      { label: 'Asset Request',    icon: '📦', tint: 'blue',   action: 'Issue' },
+/** `icon` names an Icon.tsx SVG icon, not an emoji glyph — rendered via <Icon name={...}>. */
+export const HR_KIND_META: Record<HRRequestKind, { label: string; icon: IconName; tint: keyof typeof TINT; action: string }> = {
+  document:   { label: 'Document Request', icon: 'file-text', tint: 'blue',   action: 'Issue' },
+  leave:      { label: 'Leave Approval',   icon: 'calendar',  tint: 'amber',  action: 'Approve' },
+  profile:    { label: 'Profile Change',   icon: 'edit',      tint: 'purple', action: 'Approve' },
+  onboarding: { label: 'Onboarding',       icon: 'check-square', tint: 'green', action: 'Complete' },
+  asset:      { label: 'Asset Request',    icon: 'box',       tint: 'blue',   action: 'Issue' },
 };
 
 export interface HRRequest {

@@ -3,10 +3,12 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Switch,
   RefreshControl, Alert, TextInput, Modal, ActivityIndicator,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { userApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { T, initialsOf, avatarColor } from '../../data/managerData';
 import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 interface ApiUser { id: string; email: string; role: string; isActive: boolean; createdAt?: string; }
 
@@ -24,14 +26,6 @@ const roleMeta = (r: string) => ROLE_META[(r as Role)] ?? { label: r, bg: T.line
 
 type RoleFilter = 'all' | Role;
 type StatusFilter = 'all' | 'active' | 'inactive';
-
-const MOCK_USERS: ApiUser[] = [
-  { id: 'u-admin', email: 'admin@hrms.com', role: 'admin', isActive: true },
-  { id: 'u-hr', email: 'hr@hrms.com', role: 'hr', isActive: true },
-  { id: 'u-mgr', email: 'manager@hrms.com', role: 'manager', isActive: true },
-  { id: 'u-emp', email: 'employee@hrms.com', role: 'employee', isActive: true },
-  { id: 'u-emp2', email: 'jane.doe@hrms.com', role: 'employee', isActive: false },
-];
 
 export default function UserManagementScreen({ navigation }: any) {
   const [users, setUsers] = useState<ApiUser[]>([]);
@@ -53,7 +47,10 @@ export default function UserManagementScreen({ navigation }: any) {
       setUsers(Array.isArray(data) ? data : []);
       setOffline(false);
     } catch {
-      setUsers(MOCK_USERS);
+      // Was falling back to five hardcoded accounts on failure — on a screen
+      // that changes real roles and disables/removes real accounts, acting on
+      // a fake row here is actively dangerous, not just misleading. Keep
+      // whatever was last loaded and flag it as stale instead.
       setOffline(true);
     } finally {
       setLoading(false);
@@ -168,21 +165,21 @@ export default function UserManagementScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
           {navigation?.canGoBack?.() && (
-            <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}><Text style={st.backTx}>‹</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}><Icon name="chevron-left" size={19} color="#FFFFFF" /></TouchableOpacity>
           )}
           <View style={{ flex: 1 }}>
             <Text style={st.hTitle}>User Management</Text>
             <Text style={st.hSub}>
-              {users.length} users · {counts.admin || 0} admins{offline ? ' · offline (demo)' : ''}
+              {users.length} users · {counts.admin || 0} admins{offline ? ' · list may be stale' : ''}
             </Text>
           </View>
         </View>
         <View style={st.search}>
-          <Icon name="user" size={16} color="rgba(255,255,255,0.6)" />
+          <Icon name="search" size={16} color="rgba(255,255,255,0.6)" />
           <TextInput
             style={st.searchInput}
             placeholder="Search by email or role"
@@ -194,11 +191,11 @@ export default function UserManagementScreen({ navigation }: any) {
           />
           {query.length > 0 && (
             <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={st.searchClear}>✕</Text>
+              <Icon name="x" size={14} color="rgba(255,255,255,0.7)" />
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </LinearGradient>
 
       {/* filters */}
       <View style={st.filters}>
@@ -233,6 +230,12 @@ export default function UserManagementScreen({ navigation }: any) {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.primary} />}
         >
+          {offline && (
+            <View style={st.offline}>
+              <Icon name="alert-triangle" size={13} color={T.amber.fg} />
+              <Text style={st.offlineTx}>Backend unreachable · this list may be incomplete or stale</Text>
+            </View>
+          )}
           <Text style={st.resultCount}>{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</Text>
           {filtered.length === 0 && (
             <View style={st.emptyBox}>
@@ -334,11 +337,10 @@ export default function UserManagementScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { fontSize: 20, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
@@ -358,6 +360,8 @@ const st = StyleSheet.create({
 
   body: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  offline: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.amber.bg, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 12 },
+  offlineTx: { fontSize: 12, color: T.amber.fg, fontWeight: '600' },
   resultCount: { fontSize: 11.5, fontWeight: '700', color: T.faint, letterSpacing: 0.5, marginBottom: 12 },
 
   emptyBox: { alignItems: 'center', paddingVertical: 40, gap: 10 },

@@ -2,10 +2,13 @@ import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   T, PRESENCE_META, Presence, initialsOf, avatarColor, TeamMember,
 } from '../../data/managerData';
 import { useDirectory } from '../../utils/useOrgAnalytics';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 const FILTERS: { key: 'all' | Presence; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -67,14 +70,14 @@ export default function TeamScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      <View style={st.header}>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <Text style={st.hTitle}>My Team</Text>
         <Text style={st.hSub}>{team.length} members · {team.filter((m) => m.presence === 'in' || m.presence === 'remote').length} available now</Text>
 
         <View style={st.searchBox}>
-          <Text style={{ fontSize: 15 }}>🔍</Text>
+          <Icon name="search" size={15} color="rgba(255,255,255,0.7)" />
           <TextInput
             style={st.searchInput}
             placeholder="Search name, role, department"
@@ -83,7 +86,7 @@ export default function TeamScreen({ navigation }: any) {
             onChangeText={setQ}
           />
         </View>
-      </View>
+      </LinearGradient>
 
       <View style={st.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
@@ -98,12 +101,12 @@ export default function TeamScreen({ navigation }: any) {
       <ScrollView style={st.body} contentContainerStyle={{ padding: 16, paddingBottom: 96 }} showsVerticalScrollIndicator={false}>
         {offline && (
           <View style={st.offline}>
-            <View style={st.offlineDot} />
-            <Text style={st.offlineTx}>Backend unreachable · showing demo data</Text>
+            <Icon name="alert-triangle" size={13} color={T.amber.fg} />
+            <Text style={st.offlineTx}>Backend unreachable · list may be incomplete or stale</Text>
           </View>
         )}
         {list.length === 0 && (
-          <View style={st.empty}><Text style={{ fontSize: 38 }}>🔍</Text><Text style={st.emptyTx}>No members match</Text></View>
+          <View style={st.empty}><Icon name="search" size={32} color={T.faint} /><Text style={st.emptyTx}>No members match</Text></View>
         )}
         {list.map((m) => {
           const pm = PRESENCE_META[m.presence];
@@ -124,7 +127,10 @@ export default function TeamScreen({ navigation }: any) {
                     <Text style={[st.presChipTx, { color: pm.chipFg }]}>{pm.label}</Text>
                   </View>
                   {!!m.checkIn && m.presence !== 'leave' && m.presence !== 'out' && (
-                    <Text style={st.checkIn}>🕐 {m.checkIn}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                      <Icon name="clock" size={10} color={T.faint} />
+                      <Text style={st.checkIn}>{m.checkIn}</Text>
+                    </View>
                   )}
                   {m.pending > 0 && (
                     <View style={st.pendingChip}><Text style={st.pendingTx}>{m.pending} pending</Text></View>
@@ -147,8 +153,8 @@ export default function TeamScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20 },
   hTitle: { fontSize: 22, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingHorizontal: 12, marginTop: 16, height: 44 },

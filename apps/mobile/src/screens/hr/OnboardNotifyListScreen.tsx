@@ -1,10 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl, Alert, ActivityIndicator } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { T, TINT } from '../../data/hrData';
 import { avatarColor, initialsOf } from '../../data/managerData';
 import { onboardNotifyApi } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { useLivePolling } from '../../utils/useLivePolling';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 type OnboardStatus =
   | 'invitation_sent' | 'link_opened' | 'form_in_progress' | 'submitted' | 'hr_review'
@@ -102,21 +105,21 @@ export default function OnboardNotifyListScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
           {navigation?.canGoBack?.() && (
-            <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}><Text style={st.backTx}>‹</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}><Icon name="chevron-left" size={19} color="#FFFFFF" /></TouchableOpacity>
           )}
           <View style={{ flex: 1 }}>
             <Text style={st.hTitle}>Onboard Notify</Text>
             <Text style={st.hSub}>{items.length} pre-onboarding record{items.length === 1 ? '' : 's'}</Text>
           </View>
           <TouchableOpacity style={st.newBtn} onPress={() => navigation?.navigate('OnboardNotifyCreate')}>
-            <Text style={st.newBtnTx}>＋ New</Text>
+            <Icon name="plus" size={13} color="#FFF" /><Text style={st.newBtnTx}>New</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         style={st.body}
@@ -128,8 +131,8 @@ export default function OnboardNotifyListScreen({ navigation }: any) {
           <ActivityIndicator style={{ marginTop: 60 }} color={T.primary} />
         ) : items.length === 0 ? (
           <View style={st.empty}>
-            <Text style={{ fontSize: 40 }}>🧾</Text>
-            <Text style={st.emptyTx}>No onboarding records yet — tap "＋ New" to invite a candidate.</Text>
+            <Icon name="file-text" size={34} color={T.faint} />
+            <Text style={st.emptyTx}>No onboarding records yet — tap "New" to invite a candidate.</Text>
           </View>
         ) : (
           items.map((item) => {
@@ -175,15 +178,14 @@ export default function OnboardNotifyListScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 16, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { fontSize: 20, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
-  newBtn: { backgroundColor: '#FFF', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
-  newBtnTx: { color: T.primary, fontWeight: '700', fontSize: 13 },
+  newBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
+  newBtnTx: { color: '#FFF', fontWeight: '700', fontSize: 13 },
 
   body: { flex: 1 },
   card: { backgroundColor: T.card, borderRadius: 16, padding: 14, marginBottom: 12, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },

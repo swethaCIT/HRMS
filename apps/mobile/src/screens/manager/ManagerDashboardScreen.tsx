@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Dimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
 import { fetchNotifications } from '../../store/slices/notificationsSlice';
@@ -14,6 +15,7 @@ import GoalsSection from '../projects/GoalsSection';
 import Icon from '../../components/Icon';
 import { useOrgSummary, useDirectory, DirectoryPerson } from '../../utils/useOrgAnalytics';
 import { announcementApi, holidayApi } from '../../services/api';
+import { L, blue } from '../../data/luma';
 
 const { width } = Dimensions.get('window');
 
@@ -101,14 +103,14 @@ export default function ManagerDashboardScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
       {/* ── Header ── */}
-      <View style={st.header}>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerTop}>
           <View>
             <Text style={st.hDate}>{headerDate}</Text>
-            <Text style={st.hGreet}>{greeting()} 👋</Text>
+            <Text style={st.hGreet}>{greeting()}</Text>
             <Text style={st.hName}>{name}</Text>
           </View>
           <View style={st.headerRight}>
@@ -116,12 +118,12 @@ export default function ManagerDashboardScreen({ navigation }: any) {
               <Icon name="bell" size={18} color="#FFFFFF" />
               {unread > 0 && <View style={st.bellDot} />}
             </TouchableOpacity>
-            <TouchableOpacity style={[st.avatar, { backgroundColor: T.primary }]} onPress={() => navigation?.navigate('Profile')} activeOpacity={0.8}>
+            <TouchableOpacity style={st.avatar} onPress={() => navigation?.navigate('Profile')} activeOpacity={0.8}>
               <Text style={st.avatarTx}>{initials}</Text>
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView style={st.body} contentContainerStyle={st.bodyC} showsVerticalScrollIndicator={false}>
         {/* ── Team pulse (live) ── */}
@@ -192,7 +194,7 @@ export default function ManagerDashboardScreen({ navigation }: any) {
                 return (
                   <View key={k} style={st.kindRow}>
                     <View style={[st.kindIcon, { backgroundColor: tint.bg }]}>
-                      <Text style={{ fontSize: 13 }}>{meta.icon}</Text>
+                      <Icon name={meta.icon} size={13} color={tint.fg} />
                     </View>
                     <Text style={st.kindLabel}>{meta.label}</Text>
                     <Text style={[st.kindCount, { color: byKind[k] ? tint.fg : T.faint }]}>{byKind[k] || 0}</Text>
@@ -222,7 +224,9 @@ export default function ManagerDashboardScreen({ navigation }: any) {
                   onPress={() => navigation?.navigate('Announcements')}
                   style={[st.annRow, i < arr.length - 1 && st.annDivider]}
                 >
-                  <Text style={st.annPin}>{a.pinned ? '📌' : '📣'}</Text>
+                  <View style={st.annIconWrap}>
+                    <Icon name={a.pinned ? 'tag' : 'megaphone'} size={15} color={a.pinned ? T.amber.fg : T.primary} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={st.annTitle} numberOfLines={1}>{a.title}</Text>
                     <Text style={st.annBody} numberOfLines={1}>{a.body}</Text>
@@ -256,12 +260,12 @@ export default function ManagerDashboardScreen({ navigation }: any) {
         <View style={st.kpiRow}>
           {[
             // Real headcount, real 7-day attendance average, real pending queue.
-            { v: pulseLive ? `${teamSize}` : '—', l: 'Team size', e: '👥', bg: '#EEF2FF' },
-            { v: pulseLive ? `${avgAtt}%` : '—',  l: 'Avg attendance', e: '📊', bg: '#ECFDF5' },
-            { v: `${pending.length}`,             l: 'Open requests', e: '🗂️', bg: '#FFF7ED' },
+            { v: pulseLive ? `${teamSize}` : '—', l: 'Team size', icon: 'users' as const, bg: '#EEF2FF', fg: T.primary },
+            { v: pulseLive ? `${avgAtt}%` : '—',  l: 'Avg attendance', icon: 'bar-chart' as const, bg: T.green.bg, fg: T.green.fg },
+            { v: `${pending.length}`,             l: 'Open requests', icon: 'inbox' as const, bg: T.amber.bg, fg: T.amber.fg },
           ].map((k) => (
             <View key={k.l} style={[st.kpiCard, { backgroundColor: k.bg }]}>
-              <Text style={st.kpiEmoji}>{k.e}</Text>
+              <Icon name={k.icon} size={17} color={k.fg} />
               <Text style={st.kpiVal}>{k.v}</Text>
               <Text style={st.kpiLabel}>{k.l}</Text>
             </View>
@@ -276,12 +280,12 @@ export default function ManagerDashboardScreen({ navigation }: any) {
           <Text style={st.sectionTitle}>QUICK ACTIONS</Text>
           <View style={st.quickRow}>
             {[
-              { e: '✅', l: 'Approvals', go: 'Approvals' },
-              { e: '👥', l: 'My Team',  go: 'Team' },
-              { e: '📈', l: 'Insights',  go: 'Insights' },
+              { icon: 'check-square' as const, l: 'Approvals', go: 'Approvals' },
+              { icon: 'users' as const,        l: 'My Team',  go: 'Team' },
+              { icon: 'bar-chart' as const,    l: 'Insights',  go: 'Insights' },
             ].map((q) => (
               <TouchableOpacity key={q.l} style={st.quickChip} activeOpacity={0.85} onPress={() => navigation?.navigate(q.go)}>
-                <Text style={st.quickEmoji}>{q.e}</Text>
+                <Icon name={q.icon} size={16} color={T.primary} />
                 <Text style={st.quickLabel}>{q.l}</Text>
               </TouchableOpacity>
             ))}
@@ -293,19 +297,19 @@ export default function ManagerDashboardScreen({ navigation }: any) {
           <Text style={st.sectionTitle}>MY WORKSPACE</Text>
           <View style={st.quickRow}>
             {[
-              { e: '🏖️', l: 'Apply Leave',  go: 'ApplyLeave' },
-              { e: '🎫', l: 'Raise Ticket', go: 'RaiseTicket' },
-              { e: '💰', l: 'Payslip',      go: 'Payroll' },
-              { e: '🕒', l: 'Timesheet',    go: 'Timesheet' },
-              { e: '📝', l: 'Request',      go: 'CreateRequest' },
-              { e: '🗓️', l: 'Team Calendar', go: 'TeamCalendar' },
+              { icon: 'calendar' as const,     l: 'Apply Leave',  go: 'ApplyLeave' },
+              { icon: 'tag' as const,          l: 'Raise Ticket', go: 'RaiseTicket' },
+              { icon: 'credit-card' as const,  l: 'Payslip',      go: 'Payroll' },
+              { icon: 'hourglass' as const,    l: 'Timesheet',    go: 'Timesheet' },
+              { icon: 'file-text' as const,    l: 'Request',      go: 'CreateRequest' },
+              { icon: 'calendar' as const,     l: 'Team Calendar', go: 'TeamCalendar' },
               // Self-serve: a manager or HR lead is out of pocket for a client
               // trip as often as anyone, and their claim routes to the
               // project's finance team like everybody else's.
-              { e: '🧾', l: 'Reimburse',    go: 'MyExpenses' },
+              { icon: 'credit-card' as const,  l: 'Reimburse',    go: 'MyExpenses' },
             ].map((q) => (
               <TouchableOpacity key={q.l} style={st.quickChip} activeOpacity={0.85} onPress={() => navigation?.navigate(q.go)}>
-                <Text style={st.quickEmoji}>{q.e}</Text>
+                <Icon name={q.icon} size={16} color={T.primary} />
                 <Text style={st.quickLabelSm}>{q.l}</Text>
               </TouchableOpacity>
             ))}
@@ -339,7 +343,7 @@ export default function ManagerDashboardScreen({ navigation }: any) {
             ))}
             {awayToday.length === 0 && (
               <Text style={st.awayEmpty}>
-                {pulseLive ? 'Everyone is in today 🎉' : 'Attendance unavailable right now.'}
+                {pulseLive ? 'Everyone is in today' : 'Attendance unavailable right now.'}
               </Text>
             )}
           </View>
@@ -350,17 +354,17 @@ export default function ManagerDashboardScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
+  root: { flex: 1, backgroundColor: L.page },
 
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 18, paddingHorizontal: 20 },
+  header: { paddingTop: 48, paddingBottom: 18, paddingHorizontal: 20 },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   hDate: { fontSize: 11, color: 'rgba(255,255,255,0.6)', letterSpacing: 0.8, fontWeight: '500' },
   hGreet: { fontSize: 22, fontWeight: '700', color: '#FFF', marginTop: 2 },
   hName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2, textTransform: 'capitalize' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bell: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  bellDot: { position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: T.header },
-  avatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.3)' },
+  bell: { width: 38, height: 38, borderRadius: 19, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
+  bellDot: { position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: L.error.solid, borderWidth: 1.5, borderColor: blue[600] },
+  avatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder },
   avatarTx: { color: '#FFF', fontWeight: '700', fontSize: 13 },
 
   switchPill: { marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
@@ -411,7 +415,7 @@ const st = StyleSheet.create({
 
   annRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   annDivider: { borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  annPin: { fontSize: 16 },
+  annIconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' },
   annTitle: { fontSize: 14, fontWeight: '700', color: T.ink },
   annBody: { fontSize: 12, color: T.sub, marginTop: 1 },
   annEmpty: { fontSize: 13, color: T.faint, paddingVertical: 8, textAlign: 'center' },
@@ -423,14 +427,12 @@ const st = StyleSheet.create({
   holidayName: { fontSize: 15, fontWeight: '700', color: T.ink, marginTop: 2 },
 
   kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  kpiCard: { flex: 1, borderRadius: 14, padding: 12, alignItems: 'flex-start' },
-  kpiEmoji: { fontSize: 18, marginBottom: 6 },
+  kpiCard: { flex: 1, borderRadius: 14, padding: 12, alignItems: 'flex-start', gap: 6 },
   kpiVal: { fontSize: 20, fontWeight: '800', color: T.ink },
   kpiLabel: { fontSize: 10.5, color: T.sub, marginTop: 2 },
 
   quickRow: { flexDirection: 'row', gap: 10 },
   quickChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: T.card, borderRadius: 12, paddingVertical: 14, gap: 6, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
-  quickEmoji: { fontSize: 16 },
   quickLabel: { fontSize: 13, fontWeight: '600', color: '#374151' },
   quickLabelSm: { fontSize: 10.5, fontWeight: '600', color: '#374151', textAlign: 'center' },
 

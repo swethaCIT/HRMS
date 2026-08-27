@@ -3,12 +3,15 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Alert, LayoutAnimation, Platform, UIManager,
   RefreshControl,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
 import { decideHRRequest, issueAllPendingHRRequests, clearActionError, fetchHRRequests } from '../../store/slices/hrRequestsSlice';
 import { useLivePolling } from '../../utils/useLivePolling';
 import { initialsOf, avatarColor } from '../../data/managerData';
 import { T, HR_KIND_META, TINT, HRRequestStatus } from '../../data/hrData';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -79,11 +82,11 @@ export default function RequestsScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
-      <View style={st.header}>
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
           {navigation?.canGoBack?.() && (
-            <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}><Text style={st.backTx}>‹</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={st.back}><Icon name="chevron-left" size={19} color="#FFFFFF" /></TouchableOpacity>
           )}
           <View style={{ flex: 1 }}>
             <Text style={st.hTitle}>Requests</Text>
@@ -103,7 +106,7 @@ export default function RequestsScreen({ navigation }: any) {
             </TouchableOpacity>
           ))}
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         style={st.body}
@@ -115,7 +118,7 @@ export default function RequestsScreen({ navigation }: any) {
           <View style={st.empty}>
             {/* "Nothing here" and "we could not load it" look identical to a
                 user, so say which one it is. */}
-            <Text style={{ fontSize: 40 }}>{loadFailed ? '⚠️' : tab === 'pending' ? '🎉' : '📭'}</Text>
+            <Icon name={loadFailed ? 'alert-triangle' : tab === 'pending' ? 'check-square' : 'inbox'} size={34} color={T.faint} />
             <Text style={st.emptyTx}>
               {loadFailed
                 ? 'Could not load requests. This list may be incomplete — pull down to retry.'
@@ -130,7 +133,7 @@ export default function RequestsScreen({ navigation }: any) {
               <TouchableOpacity activeOpacity={0.9} onPress={() => { animate(); setExpanded(open ? null : it.id); }}>
                 <View style={st.cardTop}>
                   <View style={[st.kindTag, { backgroundColor: tint.bg }]}>
-                    <Text style={{ fontSize: 11 }}>{meta.icon}</Text>
+                    <Icon name={meta.icon} size={11} color={tint.fg} />
                     <Text style={[st.kindTagTx, { color: tint.fg }]}>{meta.label}</Text>
                   </View>
                   <Text style={st.metaRight}>{it.meta}</Text>
@@ -165,14 +168,21 @@ export default function RequestsScreen({ navigation }: any) {
 
               {it.status === 'pending' ? (
                 <View style={st.actions}>
-                  <TouchableOpacity style={[st.actBtn, st.rejectBtn]} onPress={() => onReject(it.id)}><Text style={st.rejectTx}>✕  Reject</Text></TouchableOpacity>
-                  <TouchableOpacity style={[st.actBtn, st.issueBtn]} onPress={() => onIssue(it.id)}><Text style={st.issueTx}>✓  {meta.action}</Text></TouchableOpacity>
+                  <TouchableOpacity style={[st.actBtn, st.rejectBtn]} onPress={() => onReject(it.id)}>
+                    <Icon name="x" size={13} color="#DC2626" strokeWidth={3} /><Text style={st.rejectTx}>Reject</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[st.actBtn, st.issueBtn]} onPress={() => onIssue(it.id)}>
+                    <Icon name="check" size={13} color="#FFF" strokeWidth={3} /><Text style={st.issueTx}>{meta.action}</Text>
+                  </TouchableOpacity>
                 </View>
               ) : (
                 <View style={[st.resultBar, { backgroundColor: it.status === 'issued' ? T.green.bg : T.red.bg }]}>
-                  <Text style={[st.resultTx, { color: it.status === 'issued' ? T.green.fg : T.red.fg }]}>
-                    {it.status === 'issued' ? '✓  Processed by you' : '✕  Rejected by you'}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <Icon name={it.status === 'issued' ? 'check' : 'x'} size={12} color={it.status === 'issued' ? T.green.fg : T.red.fg} strokeWidth={3} />
+                    <Text style={[st.resultTx, { color: it.status === 'issued' ? T.green.fg : T.red.fg }]}>
+                      {it.status === 'issued' ? 'Processed by you' : 'Rejected by you'}
+                    </Text>
+                  </View>
                 </View>
               )}
             </View>
@@ -184,11 +194,10 @@ export default function RequestsScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingHorizontal: 16 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { fontSize: 20, fontWeight: '700', color: '#FFF' },
   hSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
   allBtn: { backgroundColor: '#FFF', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
@@ -223,7 +232,7 @@ const st = StyleSheet.create({
   reasonTx: { fontSize: 13, color: T.ink, lineHeight: 19 },
   submitted: { fontSize: 11, color: T.faint, marginTop: 12 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  actBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  actBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10 },
   rejectBtn: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
   rejectTx: { color: '#DC2626', fontWeight: '700', fontSize: 13 },
   issueBtn: { backgroundColor: T.primary },

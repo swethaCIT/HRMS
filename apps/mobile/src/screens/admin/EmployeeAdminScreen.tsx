@@ -3,10 +3,13 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
   TextInput, RefreshControl, ActivityIndicator,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { T, avatarColor, initialsOf } from '../../data/managerData';
 import { fetchAllEmployees } from '../../services/api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { useLivePolling } from '../../utils/useLivePolling';
+import Icon from '../../components/Icon';
+import { L, blue } from '../../data/luma';
 
 /**
  * Admin/HR view of the whole workforce, and the entry point for the things an
@@ -91,12 +94,12 @@ export default function EmployeeAdminScreen({ navigation }: any) {
 
   return (
     <View style={st.root}>
-      <StatusBar barStyle="light-content" backgroundColor={T.header} />
+      <StatusBar barStyle="light-content" backgroundColor={blue[600]} />
 
-      <View style={st.header}>
+      <LinearGradient colors={L.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.header}>
         <View style={st.headerRow}>
           <TouchableOpacity style={st.back} onPress={() => navigation?.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Text style={st.backTx}>‹</Text>
+            <Icon name="chevron-left" size={19} color="#FFFFFF" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={st.hTitle}>Employee Administration</Text>
@@ -111,7 +114,7 @@ export default function EmployeeAdminScreen({ navigation }: any) {
           onChangeText={setQuery}
           autoCapitalize="none"
         />
-      </View>
+      </LinearGradient>
 
       <View style={st.chipsWrap}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipsRow}>
@@ -132,6 +135,7 @@ export default function EmployeeAdminScreen({ navigation }: any) {
 
         {!loading && error && (
           <View style={st.empty}>
+            <Icon name="alert-triangle" size={26} color={T.faint} />
             <Text style={st.emptyTitle}>Could not load employees</Text>
             <Text style={st.emptyBody}>{error}</Text>
           </View>
@@ -139,6 +143,7 @@ export default function EmployeeAdminScreen({ navigation }: any) {
 
         {!loading && !error && visible.length === 0 && (
           <View style={st.empty}>
+            <Icon name="search" size={26} color={T.faint} />
             <Text style={st.emptyTitle}>No one matches</Text>
             <Text style={st.emptyBody}>Try a different search or department filter.</Text>
           </View>
@@ -185,11 +190,10 @@ export default function EmployeeAdminScreen({ navigation }: any) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { backgroundColor: T.header, paddingTop: 48, paddingBottom: 14, paddingHorizontal: 16, gap: 12 },
+  root: { flex: 1, backgroundColor: L.page },
+  header: { paddingTop: 48, paddingBottom: 14, paddingHorizontal: 16, gap: 12 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  backTx: { color: '#FFF', fontSize: 26, fontWeight: '700', marginTop: -4 },
+  back: { width: 34, height: 34, borderRadius: 17, backgroundColor: L.glassBg, borderWidth: 1, borderColor: L.glassBorder, alignItems: 'center', justifyContent: 'center' },
   hTitle: { color: '#FFF', fontSize: 18, fontWeight: '800' },
   hSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
   search: {
