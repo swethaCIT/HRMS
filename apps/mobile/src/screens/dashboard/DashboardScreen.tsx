@@ -402,9 +402,6 @@ export default function DashboardScreen({ navigation }: any) {
               { icon: 'credit-card' as const, label: 'Payslip',    go: 'Payroll' },
               { icon: 'hourglass' as const,   label: 'Timesheet',  go: 'Timesheet' },
               { icon: 'box' as const,         label: 'Assets',     go: 'Assets' },
-              { icon: 'briefcase' as const,   label: 'Claim',      go: 'Claims' },
-              { icon: 'file-text' as const,   label: 'Request',    go: 'CreateRequest' },
-              { icon: 'clock' as const,       label: 'Regularize', go: 'Regularization' },
             ].map((item) => (
               <TouchableOpacity
                 key={item.label}
