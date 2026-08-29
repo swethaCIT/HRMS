@@ -1,0 +1,704 @@
+<title>HRMS Operation Ledger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ground:#F5F6FA; --surface:#FFFFFF; --surface-2:#EEF0F6;
+  --ink:#1A1F29; --ink-soft:#5B6472; --ink-faint:#8890A0;
+  --line:#DDE1E8; --line-soft:#E9EBF1;
+  --accent:#2F5DE3; --accent-ink:#FFFFFF; --accent-soft:#E8EDFC;
+  --ok:#1F8A5F; --ok-soft:#E4F5EC;
+  --partial:#B7791F; --partial-soft:#FBF0DC;
+  --failed:#C13B3B; --failed-soft:#FBE7E6;
+  --review:#7C5CBF; --review-soft:#EFE9FA;
+  --noui:#5B6472; --noui-soft:#EAECF1;
+  --radius:6px;
+  --font-display:'IBM Plex Sans', system-ui, sans-serif;
+  --font-body:'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono:'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#10131A; --surface:#171B24; --surface-2:#1D222D;
+    --ink:#E7E9F0; --ink-soft:#9AA3B2; --ink-faint:#6B7280;
+    --line:#2A3040; --line-soft:#242938;
+    --accent:#5B82F5; --accent-ink:#0D1220; --accent-soft:#1C2740;
+    --ok:#3FCB8C; --ok-soft:#122A22;
+    --partial:#E0A83D; --partial-soft:#2E2510;
+    --failed:#F0685F; --failed-soft:#301715;
+    --review:#A78BE0; --review-soft:#241E38;
+    --noui:#8890A0; --noui-soft:#1E222C;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#10131A; --surface:#171B24; --surface-2:#1D222D;
+  --ink:#E7E9F0; --ink-soft:#9AA3B2; --ink-faint:#6B7280;
+  --line:#2A3040; --line-soft:#242938;
+  --accent:#5B82F5; --accent-ink:#0D1220; --accent-soft:#1C2740;
+  --ok:#3FCB8C; --ok-soft:#122A22;
+  --partial:#E0A83D; --partial-soft:#2E2510;
+  --failed:#F0685F; --failed-soft:#301715;
+  --review:#A78BE0; --review-soft:#241E38;
+  --noui:#8890A0; --noui-soft:#1E222C;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:var(--font-body); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{font-family:var(--font-display); font-weight:700; text-wrap:balance; margin:0;}
+code, .mono, .tabular{font-family:var(--font-mono); font-variant-numeric:tabular-nums;}
+a{color:var(--accent);}
+::selection{background:var(--accent-soft);}
+
+.wrap{max-width:1400px; margin:0 auto; padding:0 28px 100px;}
+
+/* ---- Masthead ---- */
+.masthead{
+  border-bottom:1px solid var(--line);
+  padding:38px 0 26px;
+}
+.masthead .eyebrow{
+  font-family:var(--font-mono); font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--accent); margin-bottom:10px; display:flex; gap:10px; align-items:center;
+}
+.masthead .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block;}
+.masthead h1{font-size:34px; letter-spacing:-.01em;}
+.masthead p.sub{color:var(--ink-soft); max-width:66ch; margin-top:10px; font-size:15.5px;}
+.meta-row{
+  display:flex; flex-wrap:wrap; gap:10px 28px; margin-top:20px;
+  font-family:var(--font-mono); font-size:12.5px; color:var(--ink-faint);
+}
+.meta-row b{color:var(--ink-soft); font-weight:500;}
+
+/* ---- Stat strip ---- */
+.stats{
+  display:grid; grid-template-columns:repeat(6,1fr); gap:1px;
+  background:var(--line); border:1px solid var(--line); border-radius:var(--radius);
+  overflow:hidden; margin:26px 0 10px;
+}
+.stat{background:var(--surface); padding:16px 18px; cursor:pointer; transition:background .12s;}
+.stat:hover{background:var(--surface-2);}
+.stat .n{font-family:var(--font-mono); font-size:26px; font-weight:600; line-height:1;}
+.stat .l{font-size:12px; color:var(--ink-soft); margin-top:6px; text-transform:uppercase; letter-spacing:.04em;}
+.stat.total .n{color:var(--ink);}
+.stat.ok .n{color:var(--ok);}
+.stat.partial .n{color:var(--partial);}
+.stat.failed .n{color:var(--failed);}
+.stat.noui .n{color:var(--noui);}
+.stat.review .n{color:var(--review);}
+@media (max-width:900px){.stats{grid-template-columns:repeat(3,1fr);}}
+@media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr);}}
+
+/* ---- Layout: side nav + content ---- */
+.layout{display:grid; grid-template-columns:200px 1fr; gap:40px; margin-top:36px; align-items:start;}
+.sidenav{position:sticky; top:20px; display:flex; flex-direction:column; gap:2px; padding-top:4px;}
+.sidenav a{
+  font-size:13px; color:var(--ink-soft); text-decoration:none; padding:7px 10px;
+  border-radius:4px; border-left:2px solid transparent;
+}
+.sidenav a:hover{color:var(--ink); background:var(--surface-2);}
+.sidenav a.tag{font-family:var(--font-mono); font-size:11px; color:var(--ink-faint); padding-top:14px;}
+@media (max-width:900px){
+  .layout{grid-template-columns:1fr;}
+  .sidenav{position:static; flex-direction:row; flex-wrap:wrap; overflow-x:auto; border-bottom:1px solid var(--line); padding-bottom:12px;}
+}
+
+section{margin-bottom:56px; scroll-margin-top:20px;}
+section > h2{font-size:22px; margin-bottom:6px;}
+section > p.desc{color:var(--ink-soft); max-width:76ch; margin-bottom:20px; font-size:14.5px;}
+
+/* ---- Toolbar ---- */
+.toolbar{
+  display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:12px 14px; margin-bottom:14px; position:sticky; top:0; z-index:5;
+}
+.toolbar input[type=search]{
+  flex:1 1 220px; background:var(--ground); border:1px solid var(--line); border-radius:4px;
+  padding:8px 10px; color:var(--ink); font-family:var(--font-body); font-size:13.5px;
+}
+.toolbar select{
+  background:var(--ground); border:1px solid var(--line); border-radius:4px; color:var(--ink);
+  padding:8px 10px; font-family:var(--font-body); font-size:13.5px;
+}
+.toolbar .count{font-family:var(--font-mono); font-size:12px; color:var(--ink-faint); white-space:nowrap;}
+.toolbar input:focus, .toolbar select:focus{outline:2px solid var(--accent); outline-offset:1px;}
+
+/* ---- Table ---- */
+.tablewrap{overflow-x:auto; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+table.ops{width:100%; border-collapse:collapse; font-size:13.5px; min-width:980px;}
+table.ops thead th{
+  text-align:left; font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+  color:var(--ink-faint); padding:10px 12px; border-bottom:1px solid var(--line); background:var(--surface-2);
+  position:sticky; top:53px;
+}
+table.ops tbody tr.row{border-bottom:1px solid var(--line-soft); cursor:pointer;}
+table.ops tbody tr.row:hover{background:var(--surface-2);}
+table.ops td{padding:9px 12px; vertical-align:top;}
+td.id{font-family:var(--font-mono); font-size:12px; color:var(--ink-faint); white-space:nowrap;}
+td.op b{font-weight:600;}
+td.op .scr{display:block; color:var(--ink-soft); font-size:12px; margin-top:1px;}
+td.mod .tag{
+  font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:.03em;
+  color:var(--ink-soft); background:var(--surface-2); border:1px solid var(--line); padding:2px 6px; border-radius:3px;
+  white-space:nowrap;
+}
+td.role{font-family:var(--font-mono); font-size:12px; color:var(--ink-soft); white-space:nowrap;}
+.chip{
+  display:inline-block; font-family:var(--font-mono); font-size:10.5px; letter-spacing:.03em; text-transform:uppercase;
+  padding:3px 8px; border-radius:20px; font-weight:600; white-space:nowrap;
+}
+.chip.ok{color:var(--ok); background:var(--ok-soft);}
+.chip.partial{color:var(--partial); background:var(--partial-soft);}
+.chip.failed{color:var(--failed); background:var(--failed-soft);}
+.chip.review{color:var(--review); background:var(--review-soft);}
+.chip.noui{color:var(--noui); background:var(--noui-soft);}
+tr.detail{display:none; background:var(--surface-2);}
+tr.detail.open{display:table-row;}
+tr.detail td{padding:16px 20px; border-bottom:1px solid var(--line);}
+.detail-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:14px 28px;}
+.detail-grid .f{font-size:13px;}
+.detail-grid .f .k{font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); margin-bottom:3px;}
+.detail-grid .f .v{color:var(--ink); line-height:1.5;}
+.detail-grid .f.wide{grid-column:1/-1;}
+@media (max-width:700px){.detail-grid{grid-template-columns:1fr;}}
+
+/* ---- Finding cards ---- */
+.findings{display:flex; flex-direction:column; gap:10px;}
+.finding{
+  background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--line);
+  border-radius:var(--radius); padding:14px 16px;
+}
+.finding.sev-failed{border-left-color:var(--failed);}
+.finding.sev-partial{border-left-color:var(--partial);}
+.finding.sev-review{border-left-color:var(--review);}
+.finding.sev-noui{border-left-color:var(--noui);}
+.finding .fhead{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:5px;}
+.finding .fhead b{font-size:14.5px;}
+.finding .oplinks{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;}
+.oplink{
+  font-family:var(--font-mono); font-size:11px; color:var(--ink-soft); background:var(--surface-2);
+  border:1px solid var(--line); padding:2px 7px; border-radius:3px; cursor:pointer; text-decoration:none;
+}
+.oplink:hover{border-color:var(--accent); color:var(--accent);}
+.finding p{margin:0; color:var(--ink-soft); font-size:13.8px;}
+
+/* ---- Matrix ---- */
+.matrixwrap{overflow-x:auto; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+table.matrix{width:100%; border-collapse:collapse; font-size:13px; min-width:640px;}
+table.matrix th, table.matrix td{padding:8px 12px; border-bottom:1px solid var(--line-soft); text-align:left;}
+table.matrix thead th{font-family:var(--font-mono); font-size:11px; text-transform:uppercase; color:var(--ink-faint); background:var(--surface-2); text-align:center;}
+table.matrix thead th:first-child{text-align:left;}
+table.matrix td.n{text-align:center; font-family:var(--font-mono);}
+table.matrix tr:hover{background:var(--surface-2);}
+
+.callout{
+  background:var(--accent-soft); border:1px solid var(--accent); border-radius:var(--radius);
+  padding:16px 18px; font-size:14px; color:var(--ink); margin-bottom:22px;
+}
+.callout b{color:var(--accent);}
+
+footer{border-top:1px solid var(--line); margin-top:60px; padding-top:24px; color:var(--ink-faint); font-size:12.5px;}
+</style>
+
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="eyebrow"><span class="dot"></span> PHASE 1 &middot; OPERATION TESTING &middot; BASELINE</div>
+    <h1>HRMS Operation Ledger</h1>
+    <p class="sub">Every user- and API-performable operation discovered in the HRMS codebase, traced from screen &rarr; API call &rarr; controller &rarr; service &rarr; database, and evaluated against its current code-level implementation for all four roles.</p>
+    <div class="meta-row">
+      <span><b>Repo</b> adithya11sci/HRMS @ d060344</span>
+      <span><b>Backend</b> 26 controllers / 25 modules</span>
+      <span><b>Mobile</b> 58 screens</span>
+      <span><b>Method</b> static code trace + read-only live smoke tests</span>
+      <span><b>Compiled</b> 2026-08-20</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat total" data-status="all"><div class="n tabular">193</div><div class="l">Operations</div></div>
+    <div class="stat ok" data-status="ok"><div class="n tabular">127</div><div class="l">Working</div></div>
+    <div class="stat partial" data-status="partial"><div class="n tabular">22</div><div class="l">Partial</div></div>
+    <div class="stat failed" data-status="failed"><div class="n tabular">6</div><div class="l">Failed</div></div>
+    <div class="stat noui" data-status="noui"><div class="n tabular">30</div><div class="l">No UI path</div></div>
+    <div class="stat review" data-status="review"><div class="n tabular">8</div><div class="l">Needs review</div></div>
+  </div>
+
+  <div class="layout">
+    <nav class="sidenav">
+      <a href="#methodology">Methodology</a>
+      <a href="#inventory">A &middot; Full Inventory</a>
+      <a href="#matrix">B &middot; Role Matrix</a>
+      <a href="#failed">D &middot; Failed Ops</a>
+      <a href="#partial">E &middot; Partial Ops</a>
+      <a href="#review">F &middot; Requires Review</a>
+      <a href="#missing">G &middot; Missing Connection</a>
+      <a href="#cross">H &middot; Cross-Module Issues</a>
+    </nav>
+
+    <main>
+
+      <section id="methodology">
+        <h2>Methodology</h2>
+        <p class="desc">How this baseline was produced, and its limits.</p>
+        <div class="callout">
+          <b>Static code trace, not live mutation testing.</b> The backend is connected to a live Supabase database holding real records, so execution behavior below was determined by reading each controller &rarr; service &rarr; entity path (guards, DTO validation, query logic, error handling), supplemented by read-only live smoke tests (GET requests, and login with the four demo accounts) to empirically confirm role gating where noted. No create/update/delete/approve/reject call was issued against the live data. Role access reflects what the code currently permits &mdash; not a judgement on what each role should be allowed to do.
+        </div>
+      </section>
+
+      <section id="inventory">
+        <h2>A &middot; Complete Operation Inventory</h2>
+        <p class="desc">Every controller method, every distinct frontend-triggered action, and every backend route with no frontend caller. Click a row to expand its full trace &mdash; frontend handler, API call, backend path, validation, error handling, audit logging, and notes.</p>
+
+        <div class="toolbar">
+          <input type="search" id="search" placeholder="Search ID, operation, screen, endpoint, notes&hellip;">
+          <select id="fMod"><option value="">All modules</option></select>
+          <select id="fStatus">
+            <option value="">All statuses</option>
+            <option value="ok">Working</option>
+            <option value="partial">Partial</option>
+            <option value="failed">Failed</option>
+            <option value="noui">No UI path</option>
+            <option value="review">Requires review</option>
+          </select>
+          <span class="count" id="rcount"></span>
+        </div>
+
+        <div class="tablewrap">
+          <table class="ops">
+            <thead><tr>
+              <th style="width:64px">ID</th>
+              <th style="width:80px">Module</th>
+              <th>Operation</th>
+              <th style="width:90px">Type</th>
+              <th style="width:110px">Roles</th>
+              <th style="width:96px">Status</th>
+            </tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="matrix">
+        <h2>B &middot; Operation Status by Module &times; Role</h2>
+        <p class="desc">Row counts per module, and how many operations each role has code-level access to (self-service and privileged access both counted). See each row's Roles column above for the exact gating.</p>
+        <div class="matrixwrap" id="matrixHost"></div>
+      </section>
+
+      <section id="failed">
+        <h2>D &middot; Failed Operations</h2>
+        <p class="desc">Confirmed non-functional: fake/mock UI with no backend call, dead code paths, or a live bug reproduced against the running app.</p>
+        <div class="findings" id="failedHost"></div>
+      </section>
+
+      <section id="partial">
+        <h2>E &middot; Partially Working Operations</h2>
+        <p class="desc">The operation executes and the happy path works, but a guard, notification, audit entry, or UI affordance is missing or inconsistent.</p>
+        <div class="findings" id="partialHost"></div>
+      </section>
+
+      <section id="review">
+        <h2>F &middot; Requires Review</h2>
+        <p class="desc">Unusual access, duplicated implementations, or unclear behavior &mdash; not called out as bugs unless the code is clearly, technically defective.</p>
+        <div class="findings" id="reviewHost"></div>
+      </section>
+
+      <section id="missing">
+        <h2>G &middot; Missing Backend/Frontend Connection</h2>
+        <p class="desc">30 fully-implemented, role-gated backend routes with zero caller anywhere in the mobile app (verified by repo-wide grep), grouped by module. A few are intentionally backend-only (cron, external candidate portal) and are marked as such.</p>
+        <div class="findings" id="missingHost"></div>
+      </section>
+
+      <section id="cross">
+        <h2>H &middot; Cross-Module Issues</h2>
+        <p class="desc">Patterns that surfaced independently in more than one module &mdash; a shared root cause, or the same gap re-implemented separately in different places.</p>
+        <div class="findings" id="crossHost"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <footer>
+    Compiled from seven parallel code-trace passes across the backend (NestJS/TypeORM) and mobile (Expo/React Native) source. Source fragment IDs (e.g. <span class="mono">AUTH-3</span>, <span class="mono">PROJ-17</span>) are preserved per-row for traceability back to the underlying controller/service files.
+  </footer>
+</div>
+
+<script>
+const OPS = [
+["OP-001","AUTH-1","Auth","LoginScreen","Self-service registration","Create","Public (disabled by default)","No screen calls authApi.register","POST /auth/register","auth.controller.ts → auth.service.ts register()","users","email valid, password min 8 chars; role forced to employee regardless of body","403 when ALLOW_PUBLIC_REGISTRATION is not 'true' (default)","No (route audited only if ever enabled)","Off by default — comment says it once let a stranger read the whole staff directory.","noui"],
+["OP-002","AUTH-2","Auth","LoginScreen","Sign in","Auth","Public","LoginScreen.handleLogin → authSlice.login","POST /auth/login","auth.controller.ts → auth.service.ts login()","users (+failedLoginAttempts/lockedUntil)","email + password required","401 identical message for unknown/locked/wrong-password (no enumeration); locks 15min after 8 failures","Yes — explicit LOGIN / LOGIN_FAILED entries","Throttled 10/60s. Debug builds have a demo-mode network-failure fallback — see Cross-Module H.","ok"],
+["OP-003","AUTH-3","Auth","(background)","Refresh access token","Auth","Holder of valid refresh token","api.ts refreshAccessToken(), on any 401","POST /auth/refresh","auth.controller.ts → auth.service.ts refresh()","refresh_tokens, users","refresh_token required string","401 unknown/expired; reused token revokes entire token family","No explicit audit call for reuse-detection (only Logger.warn)","Throttled 30/300s; concurrent 401s collapse into one refresh call.","ok"],
+["OP-004","AUTH-4","Auth","ProfileScreen","Sign out / revoke refresh token","Auth","Any (no bearer token required at all)","ProfileScreen.confirmLogout → authSlice.logout","POST /auth/logout","auth.controller.ts → auth.service.ts","refresh_tokens","refresh_token required","Always {ok:true}, even for unknown/foreign token","No","No ownership check tying the token to the caller — low severity, flagged for review.","ok"],
+["OP-005","AUTH-5","Auth","ForgotPasswordScreen","Request password-reset OTP","Create","Public","ForgotPasswordScreen.sendCode","POST /auth/forgot-password","auth.controller.ts → auth.service.ts","users (resetTokenHash etc.)","email required","Always {sent:true}, no enumeration","No","Throttled 5/300s. OTP is crypto-random, bcrypt-hashed, 15-min expiry.","ok"],
+["OP-006","AUTH-6","Auth","ForgotPasswordScreen","Submit OTP + new password","Update","Public + valid OTP","ForgotPasswordScreen.reset","POST /auth/reset-password","auth.controller.ts → auth.service.ts","users","email, otp (6 digits), password min 8","400 on missing/expired/wrong OTP; burns token after 5 wrong guesses","No","On success revokes every existing refresh token for the account.","ok"],
+["OP-007","AUTH-7","Auth","ProfileScreen, app bootstrap","Get current user + employee profile","Read","Self only (from JWT)","authSlice login/restoreSession → authApi.me","GET /auth/me","auth.controller.ts","users, employees","none","401 if token invalid","No","Returns the full unfiltered Employee row — only place in-scope that skips employee-visibility filtering (safe here, always self).","ok"],
+["OP-008","USR-1","Users","UserManagementScreen","List all users","Read","Admin","UserManagementScreen.load → userApi.getAll","GET /users","users.controller.ts → users.service.ts findAll()","users","none","N/A","No (GET)","No pagination — unbounded. Falls back to 5 hardcoded MOCK_USERS on network failure.","ok"],
+["OP-009","USR-2","Users","(none — provisioning gap)","Create a user account","Create","Admin","None — userApi has no create()","POST /users","users.controller.ts → users.service.ts","users","CreateUserDto (email, password, role)","409 on duplicate email","Yes — service logs CREATED","The endpoint auth.controller.ts's own comment says provisioning goes through.","noui"],
+["OP-010","USR-3","Users","(none)","Get one user by id","Read","Admin","None — no caller anywhere","GET /users/:id","users.controller.ts","users","none","404 if missing","No","Dead from the frontend's perspective.","noui"],
+["OP-011","USR-4","Users","UserManagementScreen, EmployeeAdminDetailScreen","Change a user's role","Update","Admin","userApi.setRole","PATCH /users/:id {role}","users.controller.ts → users.service.ts update()","users","UpdateUserDto","400 if demoting the last active admin","Yes — ROLE_CHANGED with old/new","HR reaches this control via HRDashboardScreen's Employees link but the route is Admin-only — fails safely with an alert, not silently.","partial"],
+["OP-012","USR-5","Users","UserManagementScreen, EmployeeAdminDetailScreen","Activate / deactivate a user","Update","Admin","userApi.setActive","PATCH /users/:id {isActive}","users.controller.ts → users.service.ts","users","UpdateUserDto","Same last-admin guard","Yes — ACTIVATED/DEACTIVATED","Same HR-reachability issue as OP-011; also revokes refresh tokens.","partial"],
+["OP-013","USR-6","Users","UserManagementScreen","Remove (soft-delete) a user","Delete","Admin","userApi.remove","DELETE /users/:id","users.controller.ts → users.service.ts remove()","users (soft delete)","none","400 if last active admin","Yes — DELETED after completion","Confirm dialog promises a restore path; no restore/undelete endpoint exists anywhere.","review"],
+["OP-014","EMP-1","Employees","(none — provisioning gap)","Create an employee record","Create","HR, Admin","None — employeeApi has no create()","POST /employees","employees.controller.ts → employees.service.ts","employees","CreateEmployeeDto, many optional enterprise fields","No explicit duplicate-employeeId handling (raw DB 500 on collision)","Yes — auto-logged CREATED","Same provisioning gap as OP-009.","noui"],
+["OP-015","EMP-2","Employees","PeopleScreen, EmployeeAdminScreen, ProfileScreen","List employee directory","Read","Any authenticated role","fetchAllEmployees / employeeApi.getAll","GET /employees?limit&offset","employees.controller.ts → findAll() + visibleEmployees()","employees, users","limit/offset unvalidated, clamped 1-200","N/A","No (GET)","Field-filtered per role via employee-visibility.ts; PeopleScreen actually goes through a separate analytics.service field list instead (see Cross-Module H).","ok"],
+["OP-016","EMP-3","Employees","EmployeeAdminDetailScreen","Get one employee (full or directory view)","Read","Any (self gets full, others get directory fields unless HR/Admin)","EmployeeAdminDetailScreen.load","GET /employees/:id","employees.controller.ts → visibleEmployee()","employees","none","404 if missing","No","Confirmed live: employee viewing a colleague gets no PAN/UAN/bank/DOB/address.","ok"],
+["OP-017","EMP-4","Employees","EmployeeAdminDetailScreen","Update position/org-placement fields","Update","HR, Admin","EmployeeAdminDetailScreen.savePosition","PATCH /employees/:id","employees.controller.ts → employees.service.ts","employees","UpdateEmployeeDto, per-field enum/length checks","404 if missing","Generic only — no field-diff audit trail (unlike Users)","No before/after audit trail for promotions/dept transfers, unlike role/status changes on Users.","ok"],
+["OP-018","EMP-5","Employees","(none)","Delete an employee record (hard delete)","Delete","Admin","None — no remove()/delete() wrapper","DELETE /employees/:id","employees.controller.ts","employees (hard delete, no soft-delete column)","none","404 if missing","Yes — auto-logged DELETED","Controller comment warns this cannot be undone; only reachable via direct API.","noui"],
+["OP-019","EMP-6","Employees","(dead code)","Update avatar URL only","Update","N/A — no route exists","None","No route registered","employees.service.ts updateAvatar() — never called by any controller","employees","n/a","n/a","n/a","Unreachable service method; avatar changes go through the general PATCH instead, which no screen exercises either (no avatar picker anywhere).","failed"],
+["OP-020","ATT-1","Attendance","DashboardScreen","Check in (Punch In)","Create/Status","Self, or HR/Admin on behalf of another (manager excluded for others)","DashboardScreen.onPunchIn","POST /attendance/:employeeId/check-in","attendance.controller.ts → attendance.service.ts checkIn()","attendance","mode/source optional enums","403 if not self/privileged","Yes (generic)","Idempotent — existing today record returned unchanged rather than duplicated.","ok"],
+["OP-021","ATT-2","Attendance","DashboardScreen","Check out (Punch Out)","Update/Status","Same as check-in","DashboardScreen.onPunchOut","POST /attendance/:employeeId/check-out","attendance.controller.ts → attendance.service.ts checkOut()","attendance","none","404 if no check-in row today","Yes (generic)","Not idempotent-guarded — calling twice silently overwrites checkOut with a later timestamp, no 'already checked out' error.","partial"],
+["OP-022","ATT-3","Attendance","DashboardScreen","Get today's punch record","Read","Self, or Manager/HR/Admin","DashboardScreen.loadToday","GET /attendance/today/:employeeId","attendance.controller.ts → getToday()","attendance","none","403 via access control; 200 null if none","No (GET)","","ok"],
+["OP-023","ATT-4","Attendance","(none)","List all attendance org-wide, paged","Read","Manager, HR, Admin","None — attendanceApi has no getAll()","GET /attendance?limit&offset","attendance.controller.ts → findAll()","attendance","limit/offset clamped 1-200","N/A","No (GET)","Confirmed live: manager token gets 200, but nothing in the app calls it.","noui"],
+["OP-024","ATT-5","Attendance","DashboardScreen","Attendance history for one employee","Read","Self, or Manager/HR/Admin","DashboardScreen.loadOverview","GET /attendance/:employeeId","attendance.controller.ts → findByEmployee()","attendance","paged","403 via access control","No (GET)","Only caller is the dashboard's small overview widget — the dedicated Timesheet screen never calls it (see OP-025).","ok"],
+["OP-025","ATT-6","Attendance","AttendanceScreen ('Timesheet')","View attendance history / timesheet","Read (UI only)","N/A — no backend call","AttendanceScreen SESSION_MAP","None","None","None","n/a","n/a","N/A","Entire tab renders from a hardcoded SESSION_MAP with fixed June-2026 dates. Every user sees fabricated sessions, never their real punches.","failed"],
+["OP-026","ATT-7","Attendance","AttendanceScreen ('Regularization' tab)","Submit attendance correction (inline)","Create (UI only, fake)","N/A — no backend call","AttendanceScreen.submitReg","None","None","None","Client-side non-empty checks only","N/A","N/A","Appends to local state only. Coexists with the real RegularizationScreen (OP-027) reached via a different dashboard button — user believes it was filed; it vanishes on next app load.","failed"],
+["OP-027","REG-1","Regularizations","RegularizationScreen (real)","File an attendance correction","Create","Self, or HR/Admin on behalf of another","RegularizationScreen.submit","POST /regularizations","regularizations.controller.ts → create()","regularizations","employeeId, date, reason required; no end-after-start or duplicate-per-day guard","403 via access control","Yes (generic)","Notifies applicant + all Manager/HR/Admin approvers (email + push).","ok"],
+["OP-028","REG-2","Regularizations","ApprovalsScreen","List all correction requests","Read","Manager, HR, Admin — no team scoping","approvalsSlice.fetchApprovals","GET /regularizations","regularizations.controller.ts → findAll()","regularizations","none","N/A","No (GET)","Any manager sees every employee's regularizations org-wide, not just direct reports — see Cross-Module H.","ok"],
+["OP-029","REG-3","Regularizations","(none)","Corrections for one employee","Read","Self, or Manager/HR/Admin","None — defined in api.ts, never called","GET /regularizations/employee/:id","regularizations.controller.ts","regularizations","none","403 via access control","No (GET)","An employee has no in-app way to see their own past corrections.","noui"],
+["OP-030","REG-4","Regularizations","ApprovalsScreen","Approve correction","Update/Status","Manager, HR, Admin","ApprovalsScreen.onApprove → approvalsSlice","PATCH /regularizations/:id/approve","regularizations.controller.ts → approve()","regularizations","no body","404 if missing","Yes (generic)","No status guard — an already-approved/rejected record can be re-approved, re-notifying and overwriting the decision.","partial"],
+["OP-031","REG-5","Regularizations","ApprovalsScreen","Reject correction","Update/Status","Manager, HR, Admin","ApprovalsScreen.onReject","PATCH /regularizations/:id/reject {reason}","regularizations.controller.ts → reject()","regularizations","reason is raw unvalidated string, no DTO","404 if missing","Yes (generic)","Same missing status guard as OP-030.","partial"],
+["OP-032","LEA-1","Leaves","LeavesScreen","Apply for leave","Create","Self, or HR/Admin on behalf of another","LeavesScreen.handleSubmit","POST /leaves","leaves.controller.ts → create()","leaves","type enum, dates required; end<start / >366 days / >365 days back all rejected","400 on invalid/reversed/oversized dates","Yes (generic)","UI's 5 leave-type options collapse to 4 backend enum values ('Casual' and 'Annual' both map to annual).","ok"],
+["OP-033","LEA-2","Leaves","ApprovalsScreen","List all leave requests","Read","Manager, HR, Admin — no team scoping","approvalsSlice.fetchApprovals","GET /leaves?limit&offset","leaves.controller.ts → findAll()","leaves","paged","N/A","No (GET)","Confirmed live: manager token returns the entire org's leaves.","ok"],
+["OP-034","LEA-3","Leaves","LeavesScreen","Leave history for one employee","Read","Self, or Manager/HR/Admin","LeavesScreen.loadLeaves (polled 15s)","GET /leaves/employee/:id","leaves.controller.ts → findByEmployee()","leaves","none, unbounded","403 via access control","No (GET)","Unbounded — fetched every 15s while screen open, low risk at current data volume.","ok"],
+["OP-035","LEA-4","Leaves","DashboardScreen, LeavesScreen","Leave balance for one employee","Read","Self, or Manager/HR/Admin","DashboardScreen.loadLeaveBalance","GET /leaves/balance/:id","leaves.controller.ts → getBalance()","leaves (cached 30s)","none","403 via access control","No (GET)","Cache correctly invalidated on create/approve/reject/cancel.","ok"],
+["OP-036","LEA-5","Leaves","ApprovalsScreen","Approve leave","Update/Status","Manager, HR, Admin (approver id from JWT, not body)","ApprovalsScreen.onApprove","PATCH /leaves/:id/approve","leaves.controller.ts → approve()","leaves","no body","404 if missing","Yes (generic)","No status guard — confirmed: a withdrawn (CANCELLED) leave can still be approved, resurrecting it and re-affecting balance.","partial"],
+["OP-037","LEA-6","Leaves","ApprovalsScreen","Reject leave","Update/Status","Manager, HR, Admin","ApprovalsScreen.onReject","PATCH /leaves/:id/reject {reason}","leaves.controller.ts → reject()","leaves","reason raw string, no DTO","404 if missing","Yes (generic)","Same missing status guard as OP-036.","partial"],
+["OP-038","LEA-7","Leaves","LeavesScreen","Cancel/withdraw pending leave","Update/Status","Self, or HR/Admin (manager excluded)","LeavesScreen.handleWithdraw","PATCH /leaves/:id/cancel","leaves.controller.ts → cancel()","leaves","none","403 if not owner/privileged; 400 if not PENDING","Yes (generic)","The ONE status-transition handler in this whole scope that correctly guards current status — stands out against OP-030/031/036/037/042/043.","ok"],
+["OP-039","REQ-1","Requests","HR RequestsScreen","List all HR requests","Read","HR, Admin (manager excluded)","hrRequestsSlice.fetchHRRequests","GET /requests","requests.controller.ts → findAll()","requests","none","N/A","No (GET)","Admin has code-level access but no 'Requests' tab anywhere in AdminTabs — unreachable except by direct API call.","partial"],
+["OP-040","REQ-2","Requests","(none)","Get my own submitted requests","Read","Any (scoped to own createdById)","None — requestApi.getMine defined, never called","GET /requests/mine","requests.controller.ts → findMine()","requests","none","N/A","No (GET)","An employee who files a request via CreateRequestScreen has no way to check its status afterward.","noui"],
+["OP-041","REQ-3","Requests","CreateRequestScreen","Create a generic HR request (document/profile/asset)","Create","Any authenticated user","CreateRequestScreen.submit","POST /requests","requests.controller.ts → create()","requests","kind whitelist ['document','profile','onboarding','leave'], title required ≤150","400 on invalid kind/missing title","Yes (generic)","Confirmed bug: UI offers 'Asset' as a kind, but the DTO whitelist rejects it — submitting an Asset request always 400s.","failed"],
+["OP-042","REQ-4","Requests","HR RequestsScreen","Issue (approve) a request","Update/Status","HR, Admin","RequestsScreen.onIssue","PATCH /requests/:id/issue","requests.controller.ts → setStatus()","requests","no body","404 if missing","Yes (generic; ISSUED)","No status guard — an already-decided request can be flipped again.","partial"],
+["OP-043","REQ-5","Requests","HR RequestsScreen","Reject a request","Update/Status","HR, Admin","RequestsScreen.onReject","PATCH /requests/:id/reject","requests.controller.ts → setStatus()","requests","No reason field exists on the entity at all","404 if missing","Yes (generic)","Same missing status guard; employee is told only 'rejected' with no reason, since there's no field to carry one.","partial"],
+["OP-044","FIN-1","Payroll","EmployeeAdminDetailScreen","Generate a payslip","Create","HR, Admin","EmployeeAdminDetailScreen.setPay","POST /payroll/generate","payroll.controller.ts → payroll.service.ts","payrolls (unique employee+month+year)","employeeId, month 1-12, year 2000-2100, basicSalary ≥0","400 on validation/overflow; 409 on duplicate period","Yes (generic)","Salary math done in integer paise to avoid float rounding drift.","ok"],
+["OP-045","FIN-2","Payroll","(none)","List all payslips org-wide","Read","HR, Admin","None — payrollApi.getAll defined, never called","GET /payroll","payroll.controller.ts → findAll()","payrolls","limit/offset, no DTO","N/A","No (GET)","No frontend caller anywhere.","noui"],
+["OP-046","FIN-3","Payroll","PayrollScreen, EmployeeAdminDetailScreen","Payslips for one employee","Read","Self, or HR/Admin (managers explicitly excluded)","PayrollScreen / EmployeeAdminDetailScreen","GET /payroll/employee/:id","payroll.controller.ts → assertSelfOr()","payrolls","none","403 if not self/privileged","No (GET)","Doc comment: 'running a team does not imply seeing pay.'","ok"],
+["OP-047","FIN-4","Payroll","EmployeeAdminDetailScreen","Mark a payslip paid","Update","HR, Admin","EmployeeAdminDetailScreen.markPaid","PATCH /payroll/:id/pay","payroll.controller.ts → markAsPaid()","payrolls","none","404 if missing","Yes (generic UPDATED)","Idempotent by design — re-calling on an already-paid slip returns it unchanged rather than rewriting the paid-on date.","ok"],
+["OP-048","FIN-5","Assets","(none)","Full asset register org-wide","Read","HR, Admin","None — assetApi has no getAll() wrapper at all","GET /assets","assets.controller.ts → find()","assets, unpaged","none","N/A","N/A","No frontend caller and no pagination, unlike Payroll's equivalent.","noui"],
+["OP-049","FIN-6","Assets","AssetsScreen, DashboardScreen","Assets assigned to one employee","Read","Self, or HR/Admin (managers excluded)","AssetsScreen / DashboardScreen","GET /assets/employee/:id","assets.controller.ts → assertSelfOr()","assets","none","403 if not self/privileged","No (GET)","A manager cannot see their reports' issued assets through this route.","ok"],
+["OP-050","FIN-7","Assets","(none)","Add an asset to the register","Create","HR, Admin","None — assetApi has no create()","POST /assets","assets.controller.ts → create()","assets","category/condition/status IsIn lists","400 on malformed body","Yes (generic CREATED)","No duplicate-assetTag handling (no unique index either).","noui"],
+["OP-051","FIN-8","Assets","(none)","Mark an asset returned","Update","HR, Admin","None — assetApi has no returnAsset()","PATCH /assets/:id/return","assets.controller.ts → returnAsset()","assets","none","Silently no-ops on bad id — returns 200/null instead of 404","Yes (generic UPDATED)","Inconsistent with every other single-record mutation in this scope, which 404s on a bad id.","noui"],
+["OP-052","FIN-9","Documents","DocumentsScreen","Documents for one employee (signed URLs)","Read","Self, or HR/Admin (managers excluded)","DocumentsScreen.load","GET /documents/employee/:id","documents.controller.ts → findByEmployee()","documents + Supabase Storage","none","403 if not self/privileged","No (GET)","Backend mints a fresh signed downloadUrl per request, but the screen reads the legacy url field instead — uploaded files (no url) can't be opened.","partial"],
+["OP-053","FIN-10","Documents","DocumentsScreen","Register a document by URL","Create","HR, Admin","DocumentsScreen.submit","POST /documents","documents.controller.ts → create()","documents","name required, url must be a valid URL","400 on bad URL/missing name","Yes (generic CREATED)","The only way to 'add a document' from mobile today — always a pasted link, never an actual upload.","ok"],
+["OP-054","FIN-11","Documents","(none)","Upload a document file (multipart)","Create","HR, Admin","None — documentApi has no upload()","POST /documents/upload","documents.controller.ts → upload()","documents + Supabase Storage","None at all — no DTO, no file-type allowlist, no size cap","Missing file throws unhandled 500 instead of 400","Yes (generic UPLOADED)","Fully implemented, audited, storage-integrated — zero UI entry point, and the weakest-validated route in this whole scope.","noui"],
+["OP-055","FIN-12","Documents","DocumentsScreen","Delete a document","Delete","HR, Admin","DocumentsScreen delete icon","DELETE /documents/:id","documents.controller.ts → remove()","documents + storage object","none","404 if row missing; storage delete failures are swallowed/logged only","Yes (generic DELETED)","The '+Add'/delete controls are shown to any signed-in user client-side even though the backend is HR/Admin-only — an employee sees the button, then gets a generic failure alert.","partial"],
+["OP-056","PROJ-1","Projects","ProjectsScreen, GoalsSection (all dashboards)","List all projects with rollups","Read","Any authenticated role","ProjectsScreen.load, GoalsSection.load","GET /projects","projects.controller.ts → findAll()","projects, work_items, project_teams, sprints","none","401 if unauthenticated","No","Two grouped queries, not N+1.","ok"],
+["OP-057","PROJ-2","Projects","CreateProjectScreen","Create a project","Create","Manager, HR, Admin","CreateProjectScreen.submit","POST /projects","projects.controller.ts → create()","projects","name required; key auto-derived with de-dupe","403 for employee","Yes — CREATED","","ok"],
+["OP-058","PROJ-3","Projects","ProjectDetailScreen, CreateWorkItemScreen","Project detail (teams, sprints, rollup)","Read","Any authenticated role","ProjectDetailScreen.load","GET /projects/:id","projects.controller.ts → findOne()","projects, project_teams, sprints, work_items","none","404 if missing","No","","ok"],
+["OP-059","PROJ-4","Projects","(none)","Update a project","Update","Manager, HR, Admin","None — projectApi.update defined, never invoked","PATCH /projects/:id","projects.controller.ts → update()","projects","all fields optional","404 if missing","Yes — field diff, UPDATED","Mobile only supports Create + Delete, never Edit.","noui"],
+["OP-060","PROJ-5","Projects","ProjectDetailScreen","Delete a project (cascades)","Delete","Manager, HR, Admin","ProjectDetailScreen.onDelete","DELETE /projects/:id","projects.controller.ts → remove()","projects + cascaded teams/sprints/items/logs","none","404 if missing","No — delete itself isn't logged (feed is keyed by the now-gone projectId)","Irreversible; canManage gates the button client-side.","ok"],
+["OP-061","PROJ-6","Projects","(none)","Project-wide audit/activity feed","Read","Any authenticated role","None — projectApi.activity defined, never called","GET /projects/:id/activity","projects.controller.ts → activity.service.ts forProject()","project_activity","limit capped at 300","none special","N/A (read side of audit)","ActivityFeed.tsx is fully built to render this shape but is only ever fed per-item history — the project-level trail is invisible in the app.","noui"],
+["OP-062","PROJ-7","Teams","(none)","List a project's teams with rosters","Read","Any authenticated role","None — superseded by embedded teams[] in project detail","GET /projects/:id/teams","projects.controller.ts → listTeams()","project_teams, project_team_members","none","none special","No","Duplicate/unreachable — ProjectDetailScreen reads the embedded array instead.","noui"],
+["OP-063","PROJ-8","Teams","CreateTeamScreen","Create a team inside a project","Create","Manager, HR, Admin","CreateTeamScreen.submit","POST /projects/:id/teams","projects.controller.ts → createTeam()","project_teams (+auto member row)","name required, dedupe within project","400 on duplicate name; 404 if project missing","Yes — CREATED + MEMBER_ADDED","Named manager auto-added with MANAGE access.","ok"],
+["OP-064","PROJ-9","Teams","TeamDetailScreen","Team detail: roster, workload, sprints, stats","Read","Any authenticated role","TeamDetailScreen.load","GET /projects/teams/:teamId","projects.controller.ts → teamDetail()","project_teams, members, work_items, sprints","none","404 if missing","No","","ok"],
+["OP-065","PROJ-10","Teams","(none)","Delete a team","Delete","Manager, HR, Admin","None — projectApi.removeTeam defined, never called","DELETE /projects/teams/:teamId","projects.controller.ts → removeTeam()","project_teams (+nulls teamId on items/sprints)","none","404 if missing","No — team deletion isn't audited at all, unlike project/item delete","No screen offers deleting a team; TeamDetailScreen only removes individual members.","noui"],
+["OP-066","PROJ-11","Teams","CreateTeamScreen","Add one employee to a team","Create","Manager, HR, Admin","CreateTeamScreen.submit (looped)","POST /projects/teams/:teamId/members","projects.controller.ts → addMember()","project_team_members","employeeId/name required, dedupe","400 on duplicate; 404 if team missing","Yes — MEMBER_ADDED","accessLevel defaults to contribute, capacity defaults to 8h/day.","ok"],
+["OP-067","PROJ-12","Teams","AddTeamMembersScreen","Add several employees to a team (bulk)","Create (bulk)","Manager, HR, Admin","AddTeamMembersScreen.save","POST /projects/teams/:teamId/members/batch","projects.controller.ts → addMembers()","project_team_members (N rows)","array of AddTeamMemberDto","Partial success — per-member failures collected into skipped[] rather than aborting the batch","Yes — one MEMBER_ADDED per success","Only bulk action found in the whole module.","ok"],
+["OP-068","PROJ-13","Teams","TeamDetailScreen","Change a member's access level / role / capacity","Update","Manager, HR, Admin","TeamDetailScreen.setAccess/manageMember","PATCH /projects/teams/members/:memberId","projects.controller.ts → updateMember()","project_team_members","all fields optional","404 if missing","Yes — ACCESS_CHANGED with diff","The access level this sets is never actually checked anywhere server-side — see Cross-Module H.","review"],
+["OP-069","PROJ-14","Teams","TeamDetailScreen","Remove a member from a team","Delete","Manager, HR, Admin","TeamDetailScreen.removeMember","DELETE /projects/teams/members/:memberId","projects.controller.ts → removeMember()","project_team_members","none","Swallows 'not found' — returns success:true instead of erroring","Yes — MEMBER_REMOVED","","ok"],
+["OP-070","PROJ-15","Teams","(none)","'What can I do on this team?' (my-access)","Read","Any (computed per caller)","None — projectApi.myAccess defined, never called","GET /projects/teams/:teamId/my-access","projects.controller.ts → accessFor()","project_team_members","none","none","N/A","App uses the coarser global canManage role check everywhere instead.","noui"],
+["OP-071","PROJ-16","Sprints","ProjectSprintsScreen, board/backlog filters","List a project's sprints with rollups","Read","Any authenticated role","ProjectSprintsScreen.load","GET /projects/:id/sprints","sprints.controller.ts → findByProject()","project_sprints, work_items","none","none special","No","","ok"],
+["OP-072","PROJ-17","Sprints","ProjectSprintsScreen","Create a sprint","Create","Manager, HR, Admin","ProjectSprintsScreen.create","POST /projects/:id/sprints","sprints.controller.ts → create()","project_sprints","name required, dates required, teamId optional","404 if project missing","No — sprint create/update/delete never write to the audit trail at all, though SPRINT_CHANGED exists as dead code","Inconsistent with every other entity in the module, which all log.","partial"],
+["OP-073","PROJ-18","Sprints","(none)","Update a sprint","Update","Manager, HR, Admin","None — sprintApi.update defined, never called","PATCH /sprints/:id","sprints.controller.ts → update()","project_sprints","all optional","404 if missing","No (see OP-072)","No way to fix a sprint's name/dates/goal, or mark one current/completed, after creation.","noui"],
+["OP-074","PROJ-19","Sprints","(none)","Delete a sprint","Delete","Manager, HR, Admin","None — sprintApi.remove defined, never called","DELETE /sprints/:id","sprints.controller.ts → remove()","project_sprints (+nulls sprintId on items)","none","404 if missing","No","No screen offers deleting a sprint.","noui"],
+["OP-075","PROJ-20","Sprints","ProjectDetail, TeamDetail, SprintDetail","Sprint burndown","Read","Any authenticated role","sprintApi.burndown (3 screens)","GET /sprints/:id/burndown","sprints.controller.ts → burndown()","project_sprints, work_items, work_item_logs","teamId optional","404 if missing","No","Actual line reconstructed from real timestamps, stops at 'today.'","ok"],
+["OP-076","PROJ-21","Sprints","SprintDetailScreen","Every team's burndown overlaid + combined curve","Read","Any authenticated role","sprintApi.burndownByTeam","GET /sprints/:id/burndown/teams","sprints.controller.ts → burndownByTeam()","sprints, teams, items, logs","none","404 if missing; frontend treats failure as optional","No","","ok"],
+["OP-077","PROJ-22","Work items","Board, Backlog, MyWorkItems, Team, Sprint screens","List work items (filterable)","Read","Any authenticated role","workItemApi.list","GET /work-items","work-items.controller.ts → findAll()","work_items","all query filters optional, AND-combined","none special","No","","ok"],
+["OP-078","PROJ-23","Work items","ProjectBacklogScreen","Backlog hierarchy tree (Epic→Feature→Story→Task/Bug)","Read","Any authenticated role","workItemApi.tree","GET /work-items/tree","work-items.controller.ts → tree()","work_items","projectId required","none special","No","Ancestors of in-scope items kept even under a sprint filter.","ok"],
+["OP-079","PROJ-24","Work items","MyWorkItemsScreen, ProjectsScreen, GoalsSection","Everything assigned to the signed-in user","Read","Any (employeeId param unrestricted, though app never sends it)","workItemApi.mine","GET /work-items/mine","work-items.controller.ts → findMine()","work_items, projects","employeeId optional query","none special","No","Any employee could pass ?employeeId=&lt;anyone&gt; and read a colleague's work list — reachable only via direct API call, not the app.","review"],
+["OP-080","PROJ-25","Work items","CreateWorkItemScreen","Create an epic/feature/story/task/bug","Create","Any authenticated role, including employee","CreateWorkItemScreen.submit","POST /work-items","work-items.controller.ts → create()","work_items","projectId/type/title required, parent-child type enforced","404 if project/parent missing; 400 on invalid parent-child pairing; unique seq retried on race","Yes — CREATED (+ASSIGNED)","Notifies assignee if set on create.","ok"],
+["OP-081","PROJ-26","Work items","Board, Backlog, MyWorkItems, Team, Sprint, MemberReport","Work item detail","Read","Any authenticated role","workItemApi.getOne","GET /work-items/:id","work-items.controller.ts → findOne()","work_items, projects, work_item_logs","none","404 if missing","No","Also returns allowedChildTypes for the '+Child' button.","ok"],
+["OP-082","PROJ-27","Work items","WorkItemDetailScreen (History panel)","Full audit trail for one work item","Read","Any authenticated role","workItemApi.history → ActivityFeed","GET /work-items/:id/history","work-items.controller.ts → activity.service.ts forEntity()","project_activity","none","none special","N/A (read side of audit)","Only place ActivityFeed.tsx is actually rendered in the app.","ok"],
+["OP-083","PROJ-28","Work items","WorkItemDetailScreen","Change priority","Update","Any authenticated role","WorkItemDetailScreen.openPriorityMenu","PATCH /work-items/:id {priority}","work-items.controller.ts → update()","work_items","priority 1-4","404 if missing","Yes — diffed, UPDATED","Same generic update endpoint as reassign/general-edit.","ok"],
+["OP-084","PROJ-29","Work items","WorkItemDetailScreen","Reassign / unassign a work item","Update","Any authenticated role, not scoped to the item's team","WorkItemDetailScreen.openAssigneeMenu","PATCH /work-items/:id {assigneeId}","work-items.controller.ts → update()","work_items","optional strings","404 if missing","Yes — ASSIGNED with old/new name","Notifies new assignee; screen's own comment notes this was previously broken, now fixed.","ok"],
+["OP-085","PROJ-30","Work items","(no dedicated screen)","General field edit (title, description, dates, estimate&hellip;)","Update","Any authenticated role","None — mobile only ever sends single-purpose partial patches","PATCH /work-items/:id","work-items.controller.ts → update()","work_items","full UpdateWorkItemDto, re-parenting re-validated","400 if item becomes its own parent or invalid parent type; 404 if missing","Yes — full diff","No 'Edit work item' form exists at all, despite full backend support with per-field audit diffing.","noui"],
+["OP-086","PROJ-31","Work items","ProjectBoardScreen, WorkItemDetailScreen","Change work-item state (New→Active→Resolved→Closed/Removed)","Status change","Any authenticated role, no server-side transition validation","Board 'move' button, detail state stepper","PATCH /work-items/:id/state","work-items.controller.ts → setState()","work_items","state enum required, reason optional","404 if missing; no-op if unchanged","Yes — STATE_CHANGED with old/new","The 'Azure-style transition' rule is frontend-only (boardTheme.ts); backend accepts any state unconditionally, and the detail screen's own 'Change' menu already offers every state, not just valid next ones.","partial"],
+["OP-087","PROJ-32","Work items","WorkItemDetailScreen","Delete a work item (children re-parented)","Delete","Manager, HR, Admin","WorkItemDetailScreen.onDelete","DELETE /work-items/:id","work-items.controller.ts → remove()","work_items (+re-parents children, deletes logs)","none","404 if missing","Yes — DELETED, recorded after removal","","ok"],
+["OP-088","PROJ-33","Work items","WorkItemDetailScreen ('Log work')","Log time against a work item","Create","Any authenticated role","WorkItemDetailScreen.submitLog","POST /work-items/:id/logs","work-items.controller.ts → logWork()","work_item_logs (+completedWork/remainingWork)","hours ≥0.25 required","400 if no employee can be resolved to log against","Yes — WORK_LOGGED","Logging against a 'new' item auto-flips it to active.","ok"],
+["OP-089","PROJ-34","Work items","(none — superseded)","List time entries for a work item (standalone)","Read","Any authenticated role","None — detail screen reads item.logs embedded instead","GET /work-items/:id/logs","work-items.controller.ts → listLogs()","work_item_logs","none","none special","N/A","Functionally redundant with the embedded logs in work-item detail.","noui"],
+["OP-090","PROJ-35","Reports","ProjectReportsScreen","Project delivery report (state/type/priority/velocity)","Read (analytics)","Any authenticated role","projectApi.report","GET /projects/:id/report","projects.controller.ts → reports.service.ts projectReport()","projects, items, sprints, teams, logs","none","404 if missing","No","Cycle time = activated→closed average; on-time = closed ≤ target date.","ok"],
+["OP-091","PROJ-36","Reports","ProjectReportsScreen ('People'), TeamDetailScreen","Per-person report for everyone on a project","Read (analytics)","Any authenticated role","projectApi.memberReports","GET /projects/:id/report/members","projects.controller.ts → memberReports()","items, logs, team_members, teams","none","404 if missing","No","Union of roster + assignees + anyone who ever logged time.","ok"],
+["OP-092","PROJ-37","Reports","MemberReportScreen","One person's full contribution timeline","Read (analytics)","Any authenticated role","projectApi.memberDetail","GET /projects/:id/report/members/:employeeId","projects.controller.ts → memberDetail()","work_item_logs, work_items","none","No 404 — returns empty arrays if project/employee doesn't exist","N/A","","ok"],
+["OP-093","PROJ-38","Goals","GoalsSection (embedded on all 4 dashboards)","Portfolio summary strip + 'assigned to me' teaser","Read (composite)","Reuses OP-056 / OP-079 gating","GoalsSection.load","GET /projects, GET /work-items/mine","(same as OP-056/OP-079)","(same)","n/a","Distinguishes load-failed from genuinely-zero-projects","No","Pure read-only widget, no CRUD of its own.","ok"],
+["OP-094","PROJ-39","Teams (org directory, adjacent)","manager/TeamScreen, TeamMemberDetailScreen","'My Team' roster + member detail","Read","Manager (own reports)","useDirectory() hook","GET /analytics/directory","analytics.controller.ts (not projects module)","employees, attendance","n/a","n/a","n/a","A different 'team' concept (attendance/presence roster, not ProjectTeam). Its 'Current Projects' tag is hard-coded to an empty array — permanently dead, never populated from real project_team_members data.","partial"],
+["OP-095","OPS-1","Tickets","RaiseTicketScreen","Create ticket","Create","Any authenticated role","RaiseTicketScreen.submit","POST /tickets","tickets.controller.ts → create()","tickets","subject/dept/category/subCategory required","400 on bad body","Yes (generic)","ticketId computed by scanning all tickets for max+1 — O(n), a documented fix for a prior collision bug.","ok"],
+["OP-096","OPS-2","Tickets","TicketsScreen","List my tickets","Read","Any authenticated role","TicketsScreen.loadTickets","GET /tickets/mine","tickets.controller.ts → findMine()","tickets","none","Fails to empty list + offline banner","N/A (GET)","Cached 10s per user, invalidated on any mutation.","ok"],
+["OP-097","OPS-3","Tickets","ApprovalsScreen / RequestsScreen","List all tickets (approval queue)","Read","Manager, HR, Admin","approvalsSlice.fetchApprovals","GET /tickets","tickets.controller.ts → findAll()","tickets","limit/offset clamped","403 for employee","N/A (GET)","","ok"],
+["OP-098","OPS-4","Tickets","ApprovalsScreen","Approve ticket","Update","Manager, HR, Admin","approvalsSlice.sendDecision","PATCH /tickets/:id/approve","tickets.controller.ts → setApproval()","tickets","no body","404 if missing","Yes","Sets approval=Approved + status='In Progress' together; notifies creator.","ok"],
+["OP-099","OPS-5","Tickets","ApprovalsScreen","Reject ticket","Update","Manager, HR, Admin","approvalsSlice.sendDecision","PATCH /tickets/:id/reject","tickets.controller.ts → setApproval()","tickets","no body","404 if missing","Yes","Rejecting a ticket closes it outright — no separate reopen path other than the unused setStatus.","ok"],
+["OP-100","OPS-6","Tickets","TicketDetailScreen","Withdraw/cancel own ticket","Update","Ticket raiser, or Admin/HR/Manager","TicketDetailScreen.handleWithdraw","PATCH /tickets/:id/cancel","tickets.controller.ts → cancel()","tickets","actor must be creator or privileged","403 if not owner/privileged","Yes","Status set directly, bypassing the enum-validated UpdateTicketStatusDto path.","ok"],
+["OP-101","OPS-7","Tickets","(none)","Set ticket status (workflow)","Update","Manager, HR, Admin","None — ticketApi.setStatus defined, never invoked","PATCH /tickets/:id/status","tickets.controller.ts → updateStatus()","tickets","status IsIn enum","404 if missing","Yes","Only way to reach Resolved/Closed/back-to-Open outside approve/reject — no UI trigger exists, so an approved ticket has no UI path to Resolved.","noui"],
+["OP-102","OPS-8","Calendar","MeetingFormScreen","Schedule meeting","Create","Any authenticated role — no @Roles at all on this controller","MeetingFormScreen.onSave","POST /calendar/events","team-calendar.controller.ts → create()","calendar_events, event_participants","title/desc length, dates, mode-specific link/location, recurrence","400 on any validation failure","Yes","Any role including employee can create org-wide meetings and invite up to 50 people; double-booking is flagged but not blocking.","review"],
+["OP-103","OPS-9","Calendar","TeamCalendarScreen, AgendaScreen","List events in date range (+holiday overlay)","Read","Any authenticated role","calendarSlice.fetchRange","GET /calendar/events?start&end","team-calendar.controller.ts → findRange()","calendar_events, event_participants, holidays","start/end must parse as dates","400 on invalid date","N/A (GET)","Merges Holiday rows in so the UI needs only one request.","ok"],
+["OP-104","OPS-10","Calendar","AgendaScreen","List upcoming meetings (next 30 days, mine)","Read","Any authenticated role","calendarSlice.fetchUpcoming","GET /calendar/upcoming","team-calendar.controller.ts → upcoming()","calendar_events","none","Empty array if no employee profile","N/A (GET)","Capped to 20 results.","ok"],
+["OP-105","OPS-11","Calendar","ParticipantPickerScreen","Search employees for participant picker (busy/free)","Read","Any authenticated role","calendarSlice.searchParticipants","GET /calendar/employees/search","team-calendar.controller.ts → searchEmployees()","employees, derived busy-map","all params optional","N/A","N/A","excludeEventId lets edit-mode exclude the meeting itself from its own conflict check.","ok"],
+["OP-106","OPS-12","Calendar","MeetingDetailScreen","Get one meeting (full detail + participants)","Read","Any authenticated role — no ownership check","calendarSlice.fetchMeeting","GET /calendar/events/:id","team-calendar.controller.ts → findOne()","calendar_events, event_participants, employees","none","404 if missing","N/A","Any authenticated user can fetch any meeting's full detail/participant list by id, not just organizer/participants.","review"],
+["OP-107","OPS-13","Calendar","MeetingFormScreen (edit)","Update/reschedule meeting","Update","Organizer only (service-checked, not @Roles)","MeetingFormScreen.onSave (edit)","PUT /calendar/events/:id","team-calendar.controller.ts → update()","calendar_events, event_participants","same as create + organizer can't be removed","403 if not organizer; 400 if already cancelled","Yes","Diffs participants (add/remove) rather than replacing wholesale.","ok"],
+["OP-108","OPS-14","Calendar","MeetingDetailScreen","Cancel meeting","Delete (soft)","Organizer only","MeetingDetailScreen.doCancel","DELETE /calendar/events/:id","team-calendar.controller.ts → cancel()","calendar_events (status→CANCELLED)","none","404 if missing; idempotent no-op if already cancelled","Yes","Soft-delete only, by design.","ok"],
+["OP-109","OPS-15","Calendar","MeetingDetailScreen","RSVP to meeting","Update (sub-resource)","Must be a listed participant","MeetingDetailScreen.onRsvp","PUT /calendar/events/:id/rsvp","team-calendar.controller.ts → rsvp()","event_participants","Accepted/Declined/Tentative only","403 if not a participant; 400 if event cancelled/completed","Yes","RSVP itself doesn't notify the organizer back.","ok"],
+["OP-110","OPS-16","Calendar","(background)","Meeting reminder (10 min before start)","System/scheduled","System (Cron)","N/A","internal @Cron(EVERY_MINUTE)","calendar-reminder.service.ts","calendar_events, event_participants, notifications","N/A","Guarded against overlapping runs","No (not an HTTP request)","Deduped per-occurrence.","ok"],
+["OP-111","OPS-17","Notifications","App startup / token refresh","Register push token","Create/Update (self)","Any authenticated user (self)","pushNotifications.ts registerPushToken","PATCH /notifications/push-token (frontend) vs backend /notifications/fcm-token","notifications.controller.ts updateExpoPushToken()","users.expoPushToken","token raw string, no format check","Path mismatch → 404, swallowed by a catch block","Yes if it ever reached the right path","Confirmed live bug: no user's expoPushToken is ever populated from the app — every push side effect app-wide can only ever deliver by email.","failed"],
+["OP-112","OPS-18","Notifications","NotificationsScreen","List my notifications","Read","Any authenticated role (self)","notificationsSlice.fetchNotifications","GET /notifications","notifications.controller.ts → findForUser()","notifications, capped 100","none","Falls back to a hardcoded MOCK 'Welcome to HRMS' notification on failure","N/A (GET)","Same fixture-fallback anti-pattern the Tickets screen's own comments say was deliberately removed elsewhere.","partial"],
+["OP-113","OPS-19","Notifications","(none, badge computed locally)","Unread count","Read","Any authenticated role (self)","None — badge computed client-side from the fetched list","GET /notifications/unread-count","notifications.controller.ts → unreadCount()","notifications","none","N/A","N/A","Fine today since findForUser returns up to 100 rows; would under-report if the list is ever paginated below the true unread count.","noui"],
+["OP-114","OPS-20","Notifications","NotificationsScreen","Mark all read","Update","Any authenticated role (self)","NotificationsScreen → markAllReadLocal","PATCH /notifications/read-all","notifications.controller.ts → markAllRead()","notifications","none","Errors swallowed — optimistic UI, no rollback","No — explicitly excluded from the audit interceptor","","ok"],
+["OP-115","OPS-21","Notifications","NotificationsScreen","Mark one read","Update","Any authenticated role (self, scoped by userId)","NotificationsScreen.onTapNotification","PATCH /notifications/:id/read","notifications.controller.ts → markRead()","notifications","id param only","Silently no-ops if the id isn't the caller's (0 rows affected, no error)","No — excluded from audit interceptor","Same optimistic-no-rollback pattern as mark-all-read.","ok"],
+["OP-116","OPS-22","Notifications","(admin tooling, no UI)","Send raw push notification","Create (system action)","Admin only","None — not called anywhere in mobile","POST /notifications/send","notifications.controller.ts → sendToDevice()","None — direct Expo push passthrough","No DTO at all — raw @Body() params, no class-validator","Malformed token silently dropped, logged only","Yes","Doc comment describing this as 'left open' is stale — code already restricts to Admin.","noui"],
+["OP-117","OPS-23","Holidays","HolidaysScreen + all 4 dashboards","List holidays","Read","Any authenticated role","HolidaysScreen.load","GET /holidays","holidays.controller.ts → findAll()","holidays","none","Errors swallowed, screen keeps stale data","N/A (GET)","Also feeds the calendar's holiday overlay (OP-103).","ok"],
+["OP-118","OPS-24","Holidays","(none)","Create holiday","Create","HR, Admin","None — holidayApi.create defined, never invoked","POST /holidays","holidays.controller.ts → create()","holidays","date, name required ≤120, type/description optional","400 on bad body","Yes","HolidaysScreen is read-only for every role, including HR/Admin who the backend explicitly authorizes to manage it.","noui"],
+["OP-119","OPS-25","Holidays","(none)","Delete holiday","Delete","HR, Admin","None — holidayApi.remove defined, never invoked","DELETE /holidays/:id","holidays.controller.ts → remove()","holidays","id param","404 if missing","Yes","Same gap as OP-118.","noui"],
+["OP-120","OPS-26","Announcements","AnnouncementsScreen","List announcements","Read","Any authenticated role","AnnouncementsScreen.load","GET /announcements","announcements.controller.ts → findAll()","announcements","none","Errors swallowed","N/A (GET)","Ordered pinned-first then newest.","ok"],
+["OP-121","OPS-27","Announcements","AnnouncementsScreen (HR/Admin compose)","Create/post announcement","Create","HR, Admin (UI also self-gates)","AnnouncementsScreen.submit","POST /announcements","announcements.controller.ts → create()","announcements","title ≤150, body ≤4000 required; authorId forced from JWT","400 on bad body","Yes","Posting does NOT create any Notification row or push to anyone — the one broadcast-everyone feature that doesn't notify.","partial"],
+["OP-122","OPS-28","Announcements","AnnouncementsScreen (HR/Admin)","Delete announcement","Delete","HR, Admin","AnnouncementsScreen.confirmDelete","DELETE /announcements/:id","announcements.controller.ts → remove()","announcements","id param","404 if missing","Yes","Any HR/Admin can delete any announcement, including one authored by a different HR/Admin — no ownership check.","ok"],
+["OP-123","ONB-1","Onboarding","OnboardNotifyCreateScreen","Create candidate record + send invite email","Create","HR, Admin","OnboardNotifyCreateScreen.onSubmit","POST /onboard-notify","onboard-notify.controller.ts → create()","onboarding_records (+tokens, mail)","firstName/lastName ≤60, mobile ≤20 (no format check), email valid, employeeType enum","Ref collision retried 5x; invite-mail failure swallowed into inviteError, record still created","Yes — explicit CREATED","Mobile field has no format validation client- or server-side.","ok"],
+["OP-124","ONB-2","Onboarding","OnboardNotifyListScreen","List onboarding records, paged","Read","HR, Admin","OnboardNotifyListScreen.load","GET /onboard-notify?status&limit&offset","onboard-notify.controller.ts → findAll()","onboarding_records","status not enum-validated server-side; paging clamped","N/A","No (GET)","Mobile never exposes a status filter — always fetches the full list.","ok"],
+["OP-125","ONB-3","Onboarding","OnboardNotifyDetailScreen","Field catalog for forward UI","Read","HR, Admin","useEffect → onboardNotifyApi.fieldCatalog","GET /onboard-notify/field-catalog","onboard-notify.controller.ts → fieldCatalog()","none (static)","none needed","n/a","No (GET)","Route ordering (registered before :id) matters and currently works, but is fragile — see Requires Review.","ok"],
+["OP-126","ONB-4","Onboarding","OnboardNotifyDetailScreen","Full detail (record + form + reviews + forwards)","Read (with side effect)","HR, Admin","OnboardNotifyDetailScreen.load","GET /onboard-notify/:id","onboard-notify.controller.ts → findOne()","onboarding_records, form_responses, reviews, forwards","id unvalidated path param","404 if missing","Not logged — GET has a write side effect with no audit trail","Opening a SUBMITTED record silently flips it to HR_REVIEW as a side effect of a GET.","review"],
+["OP-127","ONB-5","Onboarding","(none in this app)","Signed URL for candidate's submission PDF","Read","HR, Admin","None — no api.ts wrapper, no button anywhere","GET /onboard-notify/:id/submission-pdf","onboard-notify.controller.ts → submissionPdf()","form_responses.submissionPdfPath, Supabase Storage","id unvalidated","404 if not yet submitted","No (GET)","Fully implemented (regenerates PDF, 10-min signed URL) but HR has no in-app 'View PDF' action anywhere.","noui"],
+["OP-128","ONB-6","Onboarding","OnboardNotifyListScreen","Resend invite email (new portal password)","Update","HR, Admin","OnboardNotifyListScreen.onResend","POST /onboard-notify/:id/resend","onboard-notify.controller.ts → resend()","onboarding_records, mail","Only from INVITATION_SENT/LINK_OPENED status","400 otherwise","Yes","Every resend invalidates the previous password — documented, not a bug.","ok"],
+["OP-129","ONB-7","Onboarding","OnboardNotifyDetailScreen","Review decision: approve or request changes","Update","HR, Admin","OnboardNotifyDetailScreen.doReview","POST /onboard-notify/:id/review","onboard-notify.controller.ts → review()","onboarding_records, onboarding_reviews","decision enum; comments required only for CHANGES_REQUESTED","400 outside SUBMITTED/HR_REVIEW status","Yes — APPROVED/REJECTED","Approval doesn't reissue a new password/link — correct, same portal link keeps working.","ok"],
+["OP-130","ONB-8","Onboarding","OnboardNotifyDetailScreen","Forward approved record to departments","Update","HR, Admin","OnboardNotifyDetailScreen.doForward","POST /onboard-notify/:id/forward","onboard-notify.controller.ts → forward()","onboarding_forwards, records.status, notifications","forwards array non-empty, fieldsShared validated against catalog","Only from APPROVED status; every recipient validated to exist before any write, all in one transaction","Yes — ASSIGNED","Solid transactional design — a bad recipient id aborts the whole batch.","ok"],
+["OP-131","ONB-9","Onboarding","OnboardNotifyDetailScreen","Mark onboarding completed","Update","HR, Admin","OnboardNotifyDetailScreen.doComplete","PATCH /onboard-notify/:id/complete","onboard-notify.controller.ts → complete()","onboarding_records","none","Only from FORWARDED status","Yes","","ok"],
+["OP-132","ONB-10","Onboarding (public)","External candidate portal","Sign-in page shell (HTML)","Read","None — unauthenticated, token-based","No in-repo frontend","GET /onboard-portal","onboard-portal.controller.ts → page()","none","none","none","No (GET)","","ok"],
+["OP-133","ONB-11","Onboarding (public)","External candidate portal","Candidate portal login","Create (issues token)","Public + bcrypt credential check, IP-throttled, per-record lockout","No in-repo frontend","POST /onboard-portal/login","onboard-portal.controller.ts → login()","onboarding_records, onboarding_tokens","loginId/password required, length-capped","Identical 401 message on every failure path (no enumeration)","No explicit AuditService call on any path, success or failure","Module doc says 'refused attempts are recorded too' — this login path never calls AuditService directly.","review"],
+["OP-134","ONB-12","Onboarding (public)","External candidate portal","Onboarding form page shell (HTML)","Read","None — unauthenticated","No in-repo frontend","GET /onboard-notify/public/:token","onboard-notify-public.controller.ts → page()","none","none","none","No (GET)","Deliberately never 404s at this route.","ok"],
+["OP-135","ONB-13","Onboarding (public)","External candidate portal","Fetch form data/requirements for a token","Read (side effect)","Token-based (HMAC-verified)","No in-repo frontend","GET /onboard-notify/public/:token/data","onboard-notify-public.controller.ts → getData()","onboarding_records.status, form_responses","token resolved via OnboardingTokenGuard","404 generic 'invalid or expired' on bad/expired token","Not logged — same GET-mutates-status pattern as OP-126","Advances status on load, same as ONB-4.","review"],
+["OP-136","ONB-14","Onboarding (public)","External candidate portal","Dry-run validation of submission completeness","Read-like (no persistence)","Token-based","No in-repo frontend","POST /onboard-notify/public/:token/validate","onboard-notify-public.controller.ts → validate()","none (read-only)","loosely-typed per-section objects by design","Returns problems/missing list rather than throwing","No","200 even though it's a POST, since nothing is committed.","ok"],
+["OP-137","ONB-15","Onboarding (public)","External candidate portal","Submit onboarding form (final)","Update","Token-based + editable-status gate","No in-repo frontend","POST /onboard-notify/public/:token/submit","onboard-notify-public.controller.ts → submit()","form_responses, records.status, triggers PDF + HR notify","re-checked against the DB write, not just the request body","400 with structured problems/missing fields if incomplete; 500 if the write didn't actually persist (read-back check)","Yes — explicit audit.record, no actor (unauthenticated)","Notification goes only to record.createdById, not fan-out to all HR — documented intentional choice.","ok"],
+["OP-138","ONB-16","Onboarding (public)","External candidate portal","Upload one supporting document","Create","Token-based + editable-status gate","No in-repo frontend","POST /onboard-notify/public/:token/documents","onboard-notify-public.controller.ts → uploadDocument()","form_responses.documents (jsonb), Supabase Storage","MIME allow-list (jpeg/png/webp/pdf) + 10MB cap at interceptor level; category checked against a 9-value whitelist","400 for disallowed MIME/missing file/unknown category","No (GET side not applicable, POST not logged here)","Appends rather than replaces — a category can hold multiple files.","ok"],
+["OP-139","ONB-17","Audit","(none)","List/search/filter audit log entries","Read","Admin only","No in-repo frontend consumer","GET /audit?actorId&entityType&action&from&to","audit.controller.ts → find()","audit_logs","action not enum-validated; from/to only applied when both present","Malformed dates silently produce Invalid Date, likely zero rows rather than an error","n/a","Fully functional admin-only endpoint, zero mobile consumer — no 'Activity Log' screen anywhere.","noui"],
+["OP-140","ONB-18","Audit","(none)","Activity counts by action, windowed","Read","Admin only","No in-repo frontend consumer","GET /audit/stats?days","audit.controller.ts → stats()","audit_logs","days coerced with +days, no bounds check at all","Invalid/negative days silently accepted, propagates to an Invalid Date comparison","n/a","Same missing-connection gap as OP-139, plus unvalidated numeric input.","noui"],
+["OP-141","ONB-19","Audit","(none)","Full history for one entity","Read","Admin only","No in-repo frontend consumer","GET /audit/:entityType/:entityId","audit.controller.ts → forEntity()","audit_logs","path params free strings, no validation","Empty array if nothing found, no 404","n/a","Same missing-connection gap as OP-139/140.","noui"],
+["OP-142","ONB-20","Analytics","HRInsightsScreen, InsightsScreen, AdminDashboardScreen","Org analytics summary","Read","Manager, HR, Admin (employee deliberately excluded)","useOrgAnalytics hook (shared)","GET /analytics/summary","analytics.controller.ts → summary()","Employee, Leave, Attendance (no dedicated table)","no input","Server-cached 60s","No (GET)","Called independently from 6 places with no shared cache — see Cross-Module H.","ok"],
+["OP-143","ONB-21","Analytics","HRInsightsScreen, InsightsScreen, PeopleScreen","Employee directory with live presence + pending counts","Read","Manager, HR, Admin","analyticsApi.directory","GET /analytics/directory","analytics.controller.ts → directory()","Employee, Attendance (today), Leave (this yr)","no input","Cached 30s","No (GET)","email field falls back through an untyped 'as any' cast — flagged for review.","ok"],
+["OP-144","ONB-22","Jobs","External scheduler (cron)","Run scheduled jobs once (reminders + notification retry)","Trigger/Execute","Shared-secret header, not JWT/RBAC","None — infrastructure, not product API","POST /jobs/tick","jobs.controller.ts → tick()","none directly (delegates to reminder + retry services)","x-cron-secret header, constant-time compare","One sub-job failing doesn't block the other (Promise.allSettled)","No — correctly excluded, not a user action","Idempotent by design.","ok"],
+["OP-145","ONB-23","Health","Uptime monitors","Liveness/readiness check","Read","None — public, unauthenticated, unthrottled","None — infra probe","GET /health","health.controller.ts → check()","information_schema (checks users table exists)","none","503 (not throwing) when DB unreachable or schema unmigrated","No (GET)","Confirmed live: returns status:ok, db:true, schema:true.","ok"],
+["OP-146","ONB-24","App root","(none)","Root hello-world endpoint","Read","None","None","GET /api/v1/","app.controller.ts","none","none","none","No (GET)","Boilerplate Nest starter endpoint.","ok"],
+["OP-147","DASH-1","Dashboard","DashboardScreen (employee)","Tap notification bell","Navigate","Employee","DashboardScreen.tsx:201","(navigates only)","—","—","n/a","n/a","No","Opens Notifications.","ok"],
+["OP-148","DASH-2","Dashboard","DashboardScreen (employee)","Tap avatar","Navigate","Employee","DashboardScreen.tsx:205","(navigates only)","—","—","n/a","n/a","No","Opens Profile.","ok"],
+["OP-149","DASH-3","Dashboard","DashboardScreen (employee)","Tap 'Punch In'","Create/Status","Employee","DashboardScreen.onPunchIn","POST /attendance/:id/check-in","(same as OP-020)","attendance","see OP-020","see OP-020","see OP-020","Dashboard entry point for OP-020.","ok"],
+["OP-150","DASH-4","Dashboard","DashboardScreen (employee)","Tap 'Punch Out'","Update/Status","Employee","DashboardScreen.onPunchOut","POST /attendance/:id/check-out","(same as OP-021)","attendance","see OP-021","see OP-021","see OP-021","Dashboard entry point for OP-021.","ok"],
+["OP-151","DASH-5","Dashboard","DashboardScreen (employee)","View/tap Announcements card","Read","Employee","DashboardScreen load","GET /announcements","announcementApi.list()","announcements","n/a","n/a","No","Independent fetch — duplicated per-dashboard implementation, see Cross-Module H.","ok"],
+["OP-152","DASH-6","Dashboard","DashboardScreen (employee)","View/tap Upcoming Holiday card","Read","Employee","DashboardScreen load","GET /holidays","holidayApi.list()","holidays","n/a","n/a","No","Independent fetch, duplicated per dashboard.","ok"],
+["OP-153","DASH-7","Dashboard","DashboardScreen (employee)","View 'Leave Balance' tile","Read","Employee","DashboardScreen.loadLeaveBalance","GET /leaves/balance/:id","(same as OP-035)","leaves","n/a","n/a","No","Tile has no onPress at all — display only, despite a 'See All' label above implying the section is tappable.","partial"],
+["OP-154","DASH-8","Dashboard","DashboardScreen (employee)","View 'Attendance %' tile + week strip","Read","Employee","DashboardScreen.loadOverview","GET /attendance/:id","(same as OP-024)","attendance","n/a","n/a","No","Neither the % tile nor the week strip has an onPress.","partial"],
+["OP-155","DASH-9","Dashboard","DashboardScreen (employee)","Tap 'My Assets' tile","Read","Employee","DashboardScreen load","GET /assets/employee/:id","(same as OP-049)","assets","n/a","n/a","No","Only tile in the overview grid that actually navigates anywhere.","ok"],
+["OP-156","DASH-10","Dashboard","DashboardScreen (employee)","View 'Support' tile","Navigate","Employee","DashboardScreen.tsx:337","None","—","—","n/a","n/a","N/A","Static label 'Ticket', no data fetch, no onPress — a dead tile.","failed"],
+["OP-157","DASH-11","Dashboard (shared)","All 4 role dashboards","View/tap Goals portfolio widget","Read","Employee, Manager, HR, Admin","GoalsSection.load","GET /projects, GET /work-items/mine","(same as OP-056/079)","(same)","n/a","n/a","No","Embedded identically on every role's dashboard.","ok"],
+["OP-158","DASH-12","Dashboard","DashboardScreen (employee)","Quick Action 'Payslip'","Navigate","Employee","DashboardScreen.tsx:375","(navigates only)","—","—","n/a","n/a","No","→ Payroll.","ok"],
+["OP-159","DASH-13","Dashboard","DashboardScreen (employee)","Quick Action 'Timesheet'","Navigate","Employee","DashboardScreen.tsx:376","(navigates only)","—","—","n/a","n/a","No","→ the fake AttendanceScreen (OP-025).","ok"],
+["OP-160","DASH-14","Dashboard","DashboardScreen (employee)","Quick Action 'Assets'","Navigate","Employee","DashboardScreen.tsx:374","(navigates only)","—","—","n/a","n/a","No","→ Assets.","ok"],
+["OP-161","DASH-15","Dashboard","DashboardScreen (employee)","Quick Action 'Request'","Navigate","Employee","DashboardScreen.tsx:377","(navigates only)","—","—","n/a","n/a","No","→ CreateRequest.","ok"],
+["OP-162","DASH-16","Dashboard","DashboardScreen (employee)","Quick Action 'Regularize'","Navigate","Employee","DashboardScreen.tsx:378","(navigates only)","—","—","n/a","n/a","No","→ Regularization (the real one).","ok"],
+["OP-163","DASH-17","HR Dashboard","HRDashboardScreen","Tap bell / avatar","Navigate","HR","HRDashboardScreen.tsx:108,112","(navigates only)","—","—","n/a","n/a","No","→ Notifications / Profile.","ok"],
+["OP-164","DASH-18","HR Dashboard","HRDashboardScreen","View 'Organization · Today' pulse card","Read","HR","useOrgSummary","GET /analytics/summary","(same as OP-142)","—","n/a","n/a","No","LIVE/OFFLINE/LOADING pill.","ok"],
+["OP-165","DASH-19","HR Dashboard","HRDashboardScreen","Tap Pending Requests card","Navigate/Read","HR","fetchHRRequests thunk","GET /requests","(same as OP-039)","requests","n/a","n/a","No","→ Requests.","ok"],
+["OP-166","DASH-20","HR Dashboard","HRDashboardScreen","View/tap Announcements","Read","HR","HRDashboardScreen load","GET /announcements","announcementApi.list()","announcements","n/a","n/a","No","Independent fetch, same shape as OP-151.","ok"],
+["OP-167","DASH-21","HR Dashboard","HRDashboardScreen","View/tap Upcoming Holiday","Read","HR","HRDashboardScreen load","GET /holidays","holidayApi.list()","holidays","n/a","n/a","No","Independent fetch, same shape as OP-152.","ok"],
+["OP-168","DASH-22","HR Dashboard","HRDashboardScreen","Quick Action 'Requests'","Navigate","HR","HRDashboardScreen.tsx:239","(navigates)","—","—","n/a","n/a","No","Duplicate target of OP-165.","ok"],
+["OP-169","DASH-23","HR Dashboard","HRDashboardScreen","Quick Action 'People'","Navigate","HR","HRDashboardScreen.tsx:240","(navigates)","—","—","n/a","n/a","No","→ People.","ok"],
+["OP-170","DASH-24","HR Dashboard","HRDashboardScreen","Quick Action 'Insights'","Navigate","HR","HRDashboardScreen.tsx:241","(navigates)","—","—","n/a","n/a","No","→ HRInsightsScreen.","ok"],
+["OP-171","DASH-25","HR Dashboard","HRDashboardScreen","Quick Action 'Onboard Notify'","Navigate","HR","HRDashboardScreen.tsx:242","(navigates)","—","—","n/a","n/a","No","→ OnboardNotifyList.","ok"],
+["OP-172","DASH-26","HR Dashboard","HRDashboardScreen","Quick Action 'Employees'","Navigate","HR","HRDashboardScreen.tsx:243","(navigates)","—","—","n/a","n/a","No","→ EmployeeAdmin (Admin-only backend — see OP-011/012 partial).","ok"],
+["OP-173","DASH-27","HR Dashboard","HRDashboardScreen","'My Workspace' — 6 self-service chips","Navigate","HR","HRDashboardScreen.tsx:257-269","(navigate only, each)","—","—","n/a","n/a","No","Identical chip set to Manager's My Workspace, duplicated rather than shared.","ok"],
+["OP-174","DASH-28","HR Dashboard","HRDashboardScreen","View 'New Joiners' list","Read","HR","useOrgSummary","GET /analytics/summary","(same as OP-142)","—","n/a","n/a","No","Rows have no onPress.","ok"],
+["OP-175","DASH-29","HR Dashboard","HRDashboardScreen","View 'Celebrations' list","Read","HR","useOrgSummary","GET /analytics/summary","(same as OP-142)","—","n/a","n/a","No","Rows have no onPress.","ok"],
+["OP-176","DASH-30","Manager Dashboard","ManagerDashboardScreen","Tap bell / avatar","Navigate","Manager","ManagerDashboardScreen.tsx:115,119","(navigates)","—","—","n/a","n/a","No","→ Notifications / Profile.","ok"],
+["OP-177","DASH-31","Manager Dashboard","ManagerDashboardScreen","View 'Team Pulse · Today' card","Read","Manager","useOrgSummary","GET /analytics/summary","(same as OP-142)","—","n/a","n/a","No","Separate independent fetch instance.","ok"],
+["OP-178","DASH-32","Manager Dashboard","ManagerDashboardScreen","Tap Pending Approvals card","Navigate/Read","Manager","fetchApprovals thunk","GET /leaves, /tickets, /regularizations, /employees (parallel)","(same as OP-028/033/097)","—","n/a","n/a","No","→ Approvals.","ok"],
+["OP-179","DASH-33","Manager Dashboard","ManagerDashboardScreen","View/tap Announcements","Read","Manager","ManagerDashboardScreen load","GET /announcements","announcementApi.list()","announcements","n/a","n/a","No","Independent fetch, same shape as OP-151/166.","ok"],
+["OP-180","DASH-34","Manager Dashboard","ManagerDashboardScreen","View/tap Upcoming Holiday","Read","Manager","ManagerDashboardScreen load","GET /holidays","holidayApi.list()","holidays","n/a","n/a","No","Independent fetch, same shape as OP-152/167.","ok"],
+["OP-181","DASH-35","Manager Dashboard","ManagerDashboardScreen","View KPI strip (team size / attendance / open requests)","Read","Manager","derived, no extra call","(none — derived)","—","—","n/a","n/a","No","Computed from OP-177 + OP-178's data.","ok"],
+["OP-182","DASH-36","Manager Dashboard","ManagerDashboardScreen","Quick Actions 'Approvals' / 'My Team' / 'Insights'","Navigate","Manager","ManagerDashboardScreen.tsx:279-286","(navigate only, each)","—","—","n/a","n/a","No","","ok"],
+["OP-183","DASH-37","Manager Dashboard","ManagerDashboardScreen","'My Workspace' — 6 self-service chips","Navigate","Manager","ManagerDashboardScreen.tsx:296-307","(navigate only, each)","—","—","n/a","n/a","No","Identical chip set to HR's (OP-173).","ok"],
+["OP-184","DASH-38","Manager Dashboard","ManagerDashboardScreen","Tap 'Away Today' row","Read","Manager","useDirectory","GET /analytics/directory","(same as OP-143)","—","n/a","n/a","No","→ TeamMember; utilization/performance/review fields deliberately left undefined — directory API doesn't expose them.","partial"],
+["OP-185","DASH-39","Admin Dashboard","AdminDashboardScreen","Tap bell / avatar","Navigate","Admin","AdminDashboardScreen.tsx:122,126","(navigates)","—","—","n/a","n/a","No","→ Notifications / Profile.","ok"],
+["OP-186","DASH-40","Admin Dashboard","AdminDashboardScreen","View KPI grid (Total/Active/Privileged users, headcount)","Read","Admin","AdminDashboardScreen.load","GET /users; GET /analytics/summary (fallback /employees)","(same as OP-008/142)","—","n/a","n/a","No","On GET /users failure, silently substitutes 4 hardcoded MOCK_USERS — a different fake array from OP-008's own fallback — with only a small amber banner as the tell.","partial"],
+["OP-187","DASH-41","Admin Dashboard","AdminDashboardScreen","Tap 'Manage ›' (System Overview)","Navigate","Admin","AdminDashboardScreen.tsx:171","(navigates)","—","—","n/a","n/a","No","→ Users.","ok"],
+["OP-188","DASH-42","Admin Dashboard","AdminDashboardScreen","View 'Users by role' bars","Read","Admin","same load() as OP-186","(derived)","—","—","n/a","n/a","No","Also reflects MOCK_USERS when offline.","partial"],
+["OP-189","DASH-43","Admin Dashboard","AdminDashboardScreen","Quick Action cards × 6","Navigate","Admin","AdminDashboardScreen.tsx:206","(navigate only, each)","—","—","n/a","n/a","No","→ Users / People / Insights / TeamCalendar / OnboardNotifyList / EmployeeAdmin.","ok"],
+["OP-190","DASH-44","Admin Dashboard","AdminDashboardScreen","Tap 'View all ›' (Recent Users)","Navigate","Admin","AdminDashboardScreen.tsx:221","(navigates)","—","—","n/a","n/a","No","Duplicate target of OP-187.","ok"],
+["OP-191","DASH-45","Admin Dashboard","AdminDashboardScreen","View Recent Users list (5 rows)","Read","Admin","same load() as OP-186","(derived)","—","—","n/a","n/a","No","Sorted client-side by createdAt; rows have no onPress.","ok"],
+["OP-192","DASH-46","HR Insights","HRInsightsScreen","Full screen: KPIs, attrition, dept/gender donuts, D&I, attendance gauge, headcount + pull-to-refresh","Read","HR, Admin (shared component)","HRInsightsScreen.load","GET /analytics/summary","(same as OP-142)","—","n/a","n/a","No","Single fetch backs all 7 widgets; 6th of 6 independent call sites for this same endpoint.","ok"],
+["OP-193","DASH-47","Manager Insights","InsightsScreen","Full screen: KPI cards, trend bars, breakdown, leave donut, dept bars + pull-to-refresh","Read","Manager","InsightsScreen.load","GET /analytics/summary","(same as OP-142)","—","n/a","n/a","No","Same endpoint/shape as HR Insights, independent fetch, no shared hook.","ok"],
+];
+
+const FIELD = {id:0,src:1,mod:2,scr:3,op:4,ty:5,role:6,fe:7,api:8,be:9,db:10,val:11,err:12,aud:13,note:14,st:15};
+
+function statusLabel(s){return {ok:'Working',partial:'Partial',failed:'Failed',noui:'No UI path',review:'Requires review'}[s]||s;}
+
+function buildTable(){
+  const tbody = document.getElementById('tbody');
+  const modSet = new Set();
+  const rows = OPS.map(r=>{
+    modSet.add(r[FIELD.mod]);
+    return r;
+  });
+  const modSel = document.getElementById('fMod');
+  [...modSet].sort().forEach(m=>{
+    const o=document.createElement('option'); o.value=m; o.textContent=m; modSel.appendChild(o);
+  });
+
+  function render(){
+    const q = document.getElementById('search').value.trim().toLowerCase();
+    const fm = document.getElementById('fMod').value;
+    const fs = document.getElementById('fStatus').value;
+    tbody.innerHTML='';
+    let shown=0;
+    rows.forEach(r=>{
+      if(fm && r[FIELD.mod]!==fm) return;
+      if(fs && r[FIELD.st]!==fs) return;
+      if(q){
+        const hay = (r[FIELD.id]+' '+r[FIELD.src]+' '+r[FIELD.op]+' '+r[FIELD.scr]+' '+r[FIELD.api]+' '+r[FIELD.note]+' '+r[FIELD.mod]).toLowerCase();
+        if(!hay.includes(q)) return;
+      }
+      shown++;
+      const tr = document.createElement('tr');
+      tr.className='row';
+      tr.dataset.id = r[FIELD.id];
+      tr.innerHTML = `
+        <td class="id">${r[FIELD.id]}<br><span style="color:var(--ink-faint)">${r[FIELD.src]}</span></td>
+        <td class="mod"><span class="tag">${r[FIELD.mod]}</span></td>
+        <td class="op"><b>${r[FIELD.op]}</b><span class="scr">${r[FIELD.scr]}</span></td>
+        <td>${r[FIELD.ty]}</td>
+        <td class="role">${r[FIELD.role]}</td>
+        <td><span class="chip ${r[FIELD.st]}">${statusLabel(r[FIELD.st])}</span></td>
+      `;
+      const detail = document.createElement('tr');
+      detail.className='detail';
+      detail.id='detail-'+r[FIELD.id];
+      detail.innerHTML = `<td colspan="6"><div class="detail-grid">
+        <div class="f"><div class="k">Frontend</div><div class="v mono">${r[FIELD.fe]}</div></div>
+        <div class="f"><div class="k">API call</div><div class="v mono">${r[FIELD.api]}</div></div>
+        <div class="f"><div class="k">Backend</div><div class="v mono">${r[FIELD.be]}</div></div>
+        <div class="f"><div class="k">DB / storage</div><div class="v mono">${r[FIELD.db]}</div></div>
+        <div class="f"><div class="k">Validation</div><div class="v">${r[FIELD.val]}</div></div>
+        <div class="f"><div class="k">Error handling</div><div class="v">${r[FIELD.err]}</div></div>
+        <div class="f"><div class="k">Audit logged</div><div class="v">${r[FIELD.aud]}</div></div>
+        <div class="f wide"><div class="k">Notes</div><div class="v">${r[FIELD.note]}</div></div>
+      </div></td>`;
+      tr.addEventListener('click',()=>{detail.classList.toggle('open');});
+      tbody.appendChild(tr);
+      tbody.appendChild(detail);
+    });
+    document.getElementById('rcount').textContent = 'Showing '+shown+' of '+rows.length;
+  }
+  document.getElementById('search').addEventListener('input',render);
+  document.getElementById('fMod').addEventListener('change',render);
+  document.getElementById('fStatus').addEventListener('change',render);
+  document.querySelectorAll('.stat[data-status]').forEach(s=>{
+    s.addEventListener('click',()=>{
+      const st = s.dataset.status;
+      document.getElementById('fStatus').value = st==='all'?'':st;
+      render();
+      document.getElementById('inventory').scrollIntoView({behavior:'smooth'});
+    });
+  });
+  render();
+
+  window.jumpToOp = function(id){
+    document.getElementById('fStatus').value='';
+    document.getElementById('fMod').value='';
+    document.getElementById('search').value='';
+    render();
+    const row = document.querySelector('tr.row[data-id="'+id+'"]');
+    if(row){
+      document.getElementById('inventory').scrollIntoView({behavior:'smooth'});
+      setTimeout(()=>{
+        row.scrollIntoView({behavior:'smooth', block:'center'});
+        const d = document.getElementById('detail-'+id);
+        if(d) d.classList.add('open');
+        row.style.outline='2px solid var(--accent)';
+        setTimeout(()=>{row.style.outline='';},1800);
+      },300);
+    }
+  };
+
+  // matrix
+  const mods = {};
+  rows.forEach(r=>{
+    const m = r[FIELD.mod];
+    mods[m] = mods[m] || {total:0, ok:0, partial:0, failed:0, noui:0, review:0};
+    mods[m].total++;
+    mods[m][r[FIELD.st]]++;
+  });
+  let mhtml = '<table class="matrix"><thead><tr><th>Module</th><th>Total</th><th>Working</th><th>Partial</th><th>Failed</th><th>No UI</th><th>Review</th></tr></thead><tbody>';
+  Object.keys(mods).sort().forEach(m=>{
+    const d = mods[m];
+    mhtml += `<tr><td>${m}</td><td class="n">${d.total}</td><td class="n" style="color:var(--ok)">${d.ok||0}</td><td class="n" style="color:var(--partial)">${d.partial||0}</td><td class="n" style="color:var(--failed)">${d.failed||0}</td><td class="n" style="color:var(--noui)">${d.noui||0}</td><td class="n" style="color:var(--review)">${d.review||0}</td></tr>`;
+  });
+  mhtml += '</tbody></table>';
+  document.getElementById('matrixHost').innerHTML = mhtml;
+}
+
+function opLinks(ids){
+  return `<div class="oplinks">${ids.map(id=>`<a class="oplink" onclick="jumpToOp('${id}')">${id}</a>`).join('')}</div>`;
+}
+
+function buildFindings(){
+  const failed = [
+    {t:"Timesheet screen renders entirely fake attendance data", ids:["OP-025"], d:"AttendanceScreen's session history is sourced from a hardcoded object with fixed June-2026 dates and never calls the attendance API. Every user who opens Timesheet sees fabricated sessions instead of their real punches."},
+    {t:"Duplicate regularization form submits nowhere", ids:["OP-026","OP-027"], d:"AttendanceScreen's inline 'New Regularization Request' modal only appends to local component state — nothing reaches the server. It coexists with the real, working RegularizationScreen reached via a different dashboard button; the fake one gives no error, so the user believes their correction was filed."},
+    {t:"Dead avatar-update code path", ids:["OP-019"], d:"EmployeesService.updateAvatar() is never called by any controller in the backend — not a missing-UI case, the route itself doesn't exist. Avatar changes have no reachable path at all, front or back."},
+    {t:"Selecting 'Asset' as a request kind always fails", ids:["OP-041"], d:"CreateRequestScreen offers 'Asset' as a request type, but CreateRequestDto's whitelist only allows document/profile/onboarding/leave. Submitting an Asset request reliably returns 400."},
+    {t:"Push notification tokens are never registered (confirmed live)", ids:["OP-111"], d:"Mobile calls PATCH /notifications/push-token; the backend only exposes PATCH /notifications/fcm-token. The 404 is swallowed by a catch block, so this fails completely silently — no user's device token is ever saved, and every push side effect in the app (tickets, calendar, reminders) can only ever deliver by email."},
+    {t:"'Support' dashboard tile is a dead end", ids:["OP-156"], d:"Static label, no data fetch, no onPress handler at all — tapping it does nothing."},
+  ];
+  const partial = [
+    {t:"No status guard on approve/reject across three independent services", ids:["OP-030","OP-031","OP-036","OP-037","OP-042","OP-043"], d:"Leaves, Regularizations, and Requests all let approve/reject fire regardless of the record's current status. Confirmed concretely: a withdrawn (CANCELLED) leave can still be approved afterward, resurrecting it and re-affecting the balance. Leave-cancel is the one handler in the whole codebase that correctly guards on status (OP-038) — the inconsistency looks like an oversight, not a design choice."},
+    {t:"Check-out isn't idempotent", ids:["OP-021"], d:"Calling check-out twice silently overwrites the timestamp with no 'already checked out' error."},
+    {t:"HR reaches an Admin-only control that always 403s", ids:["OP-011","OP-012"], d:"HRDashboardScreen links to the same EmployeeAdminDetailScreen Admin uses, whose role-change/enable-disable-signin controls call endpoints gated @Roles(ADMIN). It fails safely with an alert rather than silently, but the section is shown to HR as if it works."},
+    {t:"Uploaded documents can't be opened from the app", ids:["OP-052","OP-054"], d:"The backend mints a fresh signed downloadUrl per request, but DocumentsScreen reads the legacy url field instead — which stays null for anything uploaded via the (uncalled) file-upload endpoint. The upload-to-view pipeline is disconnected end to end."},
+    {t:"Document add/delete controls shown to roles that can't use them", ids:["OP-055"], d:"The '+Add' and delete controls render for any signed-in user viewing their own document list, but the backend is HR/Admin-only — an employee sees the button, fills the form, and gets a generic 'could not save' alert that doesn't say why."},
+    {t:"Sprint create/update/delete never write to the audit trail", ids:["OP-072"], d:"SPRINT_CHANGED exists as an enum value and has frontend rendering support, but nothing in SprintsService ever emits it — dead code, and the only entity in the Projects module whose mutations aren't logged."},
+    {t:"Work-item state machine has no server-side transition rules", ids:["OP-086"], d:"The controller's own doc comment describes an 'Azure-style' New→Active→Resolved→Closed/Removed flow, but the service accepts any state unconditionally — and the app's own 'Change state' menu already offers every state, not just valid next ones, so even the shipped UI bypasses the rule it claims to enforce."},
+    {t:"Admin cannot reach the HR Requests inbox despite having backend access", ids:["OP-039"], d:"@Roles(HR, ADMIN) grants Admin full access to GET/issue/reject on requests, but no Admin tab or screen links to RequestsScreen — reachable only via direct API call."},
+    {t:"Announcements never notify anyone", ids:["OP-121"], d:"Tickets and Calendar both push an in-app notification + email/push on every meaningful mutation; posting an announcement — arguably the feature most in need of a push — creates none. NotificationType has no ANNOUNCEMENT variant at all."},
+    {t:"Notifications list silently fabricates a welcome message on fetch failure", ids:["OP-112"], d:"Falls back to a hardcoded 'Welcome to HRMS' notification shown as if real — the exact anti-pattern the Tickets screen's own code comments describe removing elsewhere in the app."},
+    {t:"Admin dashboard substitutes fake user data on failure", ids:["OP-186","OP-188"], d:"On GET /users failure, silently swaps in 4 hardcoded MOCK_USERS into live KPI tiles and the role-breakdown chart, with only a small amber banner as the tell — a different fake array from UserManagementScreen's own separate 5-row fallback (OP-008)."},
+    {t:"Dashboard overview tiles that look tappable aren't", ids:["OP-153","OP-154"], d:"Leave Balance and Attendance % tiles have no onPress at all, inconsistent with the 'See All' label above the section and with 'My Assets' (the one tile in the same grid that does navigate)."},
+    {t:"'Away Today' team member cards show permanently blank fields", ids:["OP-184","OP-094"], d:"Utilization/performance/review fields are deliberately left undefined since the directory API doesn't expose them, and the 'Current Projects' tag list is hard-coded to an empty array — never populated from real project-team data."},
+  ];
+  const review = [
+    {t:"No manager/team scoping exists anywhere in the access-control layer", ids:["OP-028","OP-033"], d:"AccessControlService.ORG_WIDE_WITH_MANAGERS is just [ADMIN, HR, MANAGER] with no team-membership check. Confirmed live: a manager's token returns every employee's leaves, attendance, and regularizations org-wide, not just direct reports. Consistent everywhere it appears, so it reads as a deliberate simplification — worth confirming that's the intended access model."},
+    {t:"Project-level access levels (read/contribute/manage) are computed but never enforced", ids:["OP-068","OP-070"], d:"ProjectsService.accessFor() computes a per-user access level from the team roster, and there's a dedicated endpoint to read it — but no controller in the Projects module actually checks this value before allowing a write. Every mutation instead uses the blunt global role check, making the whole team-level permission model decorative."},
+    {t:"'Remove user' promises a restore path that doesn't exist", ids:["OP-013"], d:"The confirm dialog says removal 'can be restored by an admin.' The backend does soft-delete the row, but there is no restore/undelete endpoint or UI anywhere in the app."},
+    {t:"GET requests with hidden write side effects, no audit trail", ids:["OP-126","OP-135"], d:"Opening an onboarding record (HR) or loading the candidate's form (public) both silently advance the record's status as a side effect of a plain GET. Intentional and idempotent, but GETs aren't covered by the audit interceptor, so these are the only status transitions in the onboarding module with no logged trail."},
+    {t:"Calendar has no role guard at all", ids:["OP-102","OP-106"], d:"Every other write-capable module (Tickets, Holidays, Announcements) gates mutations with @Roles; Calendar's controller has only a login check. Any employee can create org-wide meetings and invite up to 50 people, and any authenticated user can read any meeting's full detail and participant list by id, not just its organizer or invitees."},
+    {t:"Candidate portal login failures are not audited", ids:["OP-133"], d:"The audit module's own description promises 'refused attempts are recorded too,' but OnboardingCredentialsService.login never calls AuditService on any path. An 8-attempt lockout is enforced, but there's no queryable record of who's hammering which onboarding link."},
+    {t:"work-items/mine accepts an unchecked employeeId parameter", ids:["OP-079"], d:"The controller doc comment says this lets managers/HR look up someone else's work — but there's no role or ownership check on the parameter at all. Not reachable through the shipped app (the client never sends it), but open to a direct API call from any authenticated employee."},
+    {t:"Two independently-maintained PII allowlists for the employee directory", ids:["OP-015"], d:"employee-visibility.ts is the audited source of truth for what a non-privileged viewer may see about a colleague; PeopleScreen instead goes through analytics.service.ts's own hand-picked field list. They currently agree, but neither references the other, so they can silently drift."},
+  ];
+  const missing = [
+    {t:"Users & Employees — provisioning has no UI at all", mod:"Auth/Users/Employees", ids:["OP-009","OP-010","OP-014","OP-018"], d:"POST /users and POST /employees are the endpoints the backend's own comments say provisioning goes through, but neither has a caller anywhere in the app — a brand-new employee+login pair can only be created via a direct API call today."},
+    {t:"Assets — the entire register-management surface is backend-only", mod:"Payroll/Assets/Documents", ids:["OP-045","OP-048","OP-050","OP-051","OP-054"], d:"List-all payslips, list-all assets, add an asset, return an asset, and file-upload are all fully implemented and role-gated, with zero UI entry points. AssetsScreen is read-only for every role."},
+    {t:"Projects — no edit forms for Project, Sprint, or Work Item", mod:"Projects", ids:["OP-059","OP-073","OP-085"], d:"Update endpoints exist with full validation and audit diffing, but mobile only ever supports Create + Delete for projects, and no edit path at all for sprints or work items once created."},
+    {t:"Projects — project-wide activity feed is invisible", mod:"Projects", ids:["OP-061"], d:"ActivityFeed.tsx is fully built and generic enough to render the project-level trail, but it's only ever wired to per-item history — no 'Project Activity' screen exists."},
+    {t:"Tickets — no way to reach Resolved/Closed outside approve/reject", mod:"Tickets", ids:["OP-101"], d:"setStatus is the only endpoint that can move a ticket to Resolved, and nothing in the app calls it."},
+    {t:"Holidays — HR/Admin have no calendar-management UI", mod:"Holidays", ids:["OP-118","OP-119"], d:"Create and delete are both HR/Admin-gated and fully implemented; HolidaysScreen is read-only for every role, unlike Announcements which got a full compose/delete UI for the equivalent workflow."},
+    {t:"Onboarding — the submission PDF HR was emailed has no in-app viewer", mod:"Onboarding", ids:["OP-127"], d:"Fully implemented signed-URL PDF endpoint; OnboardNotifyDetailScreen renders every other piece of the submission but never offers a 'View PDF' action."},
+    {t:"Audit — the entire activity-log module has no admin screen", mod:"Audit", ids:["OP-139","OP-140","OP-141"], d:"List/filter, stats, and per-entity history are all built and admin-gated; AdminDashboardScreen has no reference to audit/activity/log anywhere. The one feature most obviously meant for an Admin-facing screen that never got one."},
+  ];
+  const cross = [
+    {t:"The same 'no team scoping' gap surfaces in two unrelated permission systems", d:"AccessControlService (used by Attendance/Leaves/Regularizations) has no manager-to-direct-reports concept, and the Projects module's separate TeamAccessLevel system is disconnected from any real enforcement. Two independently-built access-control layers, same missing capability."},
+    {t:"Silent mock/demo-data fallback is a repeated, independently-implemented pattern", d:"UserManagementScreen (5 hardcoded users), AdminDashboardScreen (a different 4-row array), and NotificationsScreen (a fabricated welcome notification) each built their own fallback for a failed fetch, with no shared strategy or consistent signal to the user. The debug-only demo-login fallback in authSlice compounds this — a demo session then triggers all of these per-screen fallbacks at once, which is close to what surfaced earlier in this same testing session."},
+    {t:"Admin repeatedly has backend access with no navigation path to use it", d:"Admin passes @Roles checks for the HR Requests inbox, for Leave/Regularization approvals, and for the entire Audit log — three unrelated modules where AdminTabs simply has no tab pointing at the screen that would use that access."},
+    {t:"The 'create' side of admin-tooling entities is consistently missing", d:"Users, Employees, Assets, and Holidays each have a complete, validated POST endpoint with zero UI entry point — only Announcements and Onboarding got a real compose screen. Reads and (partial) updates onward for existing rows, but stand-up-a-new-one is an API-only operation everywhere else."},
+    {t:"A single broken endpoint quietly downgrades a capability used by five other modules", d:"Push-token registration 404s silently (OP-111), so every module that fires a push notification — Tickets, Calendar invites/updates/cancellations, meeting reminders — has been degraded to email-only without any of those modules being individually aware of or reporting it."},
+    {t:"Approve/reject status guards are inconsistent across near-identical workflows", d:"Leaves, Regularizations, and Requests all skip a current-status check on approve/reject; only Leave's own cancel() guards correctly. The same class of action (decide on a pending item) is implemented three separate times with the same gap, while a fourth, adjacent implementation in the same codebase shows the fix already exists elsewhere."},
+    {t:"Two independently-maintained PII field allowlists for the same data", d:"employees/employee-visibility.ts vs analytics.service.ts's own hand-picked directory fields — currently consistent by coincidence, not by shared code, sitting directly next to the module whose own code comments describe fixing a prior PII-leak bug of exactly this shape."},
+    {t:"GET-with-side-effect state changes are isolated to one module, by contrast", d:"Onboarding's status-auto-advance-on-read pattern (OP-126, OP-135) has no equivalent anywhere in Attendance, Leaves, Regularizations, or Tickets — those modules only ever change state via an explicit mutating call. Worth confirming the onboarding pattern is intentional rather than incidental, since it's the outlier."},
+  ];
+
+  document.getElementById('failedHost').innerHTML = failed.map(f=>`<div class="finding sev-failed"><div class="fhead"><b>${f.t}</b></div><p>${f.d}</p>${opLinks(f.ids)}</div>`).join('');
+  document.getElementById('partialHost').innerHTML = partial.map(f=>`<div class="finding sev-partial"><div class="fhead"><b>${f.t}</b></div><p>${f.d}</p>${opLinks(f.ids)}</div>`).join('');
+  document.getElementById('reviewHost').innerHTML = review.map(f=>`<div class="finding sev-review"><div class="fhead"><b>${f.t}</b></div><p>${f.d}</p>${opLinks(f.ids)}</div>`).join('');
+  document.getElementById('missingHost').innerHTML = missing.map(f=>`<div class="finding sev-noui"><div class="fhead"><b>${f.t}</b> <span class="chip noui" style="margin-left:4px">${f.mod}</span></div><p>${f.d}</p>${opLinks(f.ids)}</div>`).join('');
+  document.getElementById('crossHost').innerHTML = cross.map(f=>`<div class="finding sev-review"><div class="fhead"><b>${f.t}</b></div><p>${f.d}</p></div>`).join('');
+}
+
+buildTable();
+buildFindings();
+</script>
