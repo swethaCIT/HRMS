@@ -7,6 +7,18 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
+/**
+ * Pull a Postgres SQLSTATE off whatever the database driver threw. TypeORM wraps
+ * the pg error in a QueryFailedError but keeps the original under `driverError`
+ * (and, on recent versions, copies `code` onto the wrapper too).
+ */
+function pgErrorCode(exception: unknown): string | undefined {
+  if (!exception || typeof exception !== 'object') return undefined;
+  const e = exception as { code?: unknown; driverError?: { code?: unknown } };
+  const code = e.code ?? e.driverError?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
@@ -14,10 +26,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
+    // A malformed id in the URL (e.g. /employees/not-a-uuid) reaches Postgres as
+    // `invalid input syntax for type uuid` (SQLSTATE 22P02) and would otherwise
+    // escape as an unhandled 500. It is a bad request, not a server fault.
+    const pgCode = pgErrorCode(exception);
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : pgCode === '22P02'
+          ? HttpStatus.BAD_REQUEST
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
     // A NestJS HttpException's own response body is already the object
     // { statusCode, message, error } (message may be a string, or a string[]
@@ -36,7 +55,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? (body as Record<string, unknown>).message
           : exception instanceof HttpException
             ? exception.message
-            : 'Internal server error';
+            : pgCode === '22P02'
+              ? 'Malformed identifier in request'
+              : 'Internal server error';
 
     response.status(status).json({
       statusCode: status,
