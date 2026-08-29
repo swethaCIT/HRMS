@@ -1,0 +1,19 @@
+# EAS Build regenerates native code with `expo prebuild` on its own servers
+# (this app is Continuous Native Generation — android/ and ios/ are not in git),
+# so the local native folders don't belong in the upload. Excluding android/
+# also avoids an EPERM failure during "Compressing project files": its
+# build/, app/build/ and app/.cxx/ are Windows junctions pointing at
+# D:\android-build-cache, and EAS can't recreate those symlinks in its builder.
+/android
+/ios
+
+# Build / tooling output — never needed by the build
+node_modules/
+.expo/
+dist/
+web-build/
+/coverage
+*.log
+.metro-health-check*
+.gradle/
+.DS_Store

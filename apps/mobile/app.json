@@ -54,9 +54,15 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow HRMS to access your photos to attach expense receipts.",
-          "cameraPermission": "Allow HRMS to use the camera to photograph expense receipts."
+          "cameraPermission": "Allow HRMS to use the camera to photograph expense receipts.",
+          "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "24146262-d1b9-4137-911e-e9447ebaae70"
+      }
+    }
   }
 }
